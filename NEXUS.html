@@ -1,5 +1,5 @@
 <h2>Crap Mechanics <em>- Physics Objects / Cars and more!</em></h2>
-<p><strong>Game update 1.0.323 (23 November 2026): update to 0.31.37.</strong> With any older version every block of the mod fails to start (the log fills with &quot;Method not found&quot; and the Mechanics tab is almost empty): the update split the game&#x27;s cable colliders in four, and the mod&#x27;s Drive Shaft copies them from the game&#x27;s own cable. 0.31.37 takes them whatever the game calls them, so it works on this update and on the one before it.</p>
+<p><strong>Game update 1.0.327 (December 2026):</strong> the game now glues more sides of its blocks, and every port. A ship built before may now be glued where it wasn&#x27;t, for example a ring of blocks closing around a bearing or piston. Then that joint doesn&#x27;t move and the log says it is &quot;still attached to the base through another path&quot;: move the block that now glues across the joint. Older versions of the mod (before 0.31.37) fail on every update since 1.0.323: update to the latest.</p>
 <p><strong>Updating from 0.25.0 or older?</strong> The mod&#x27;s files now have English names: <strong>delete the old BepInEx/plugins/Mecanica folder</strong> and install the new BepInEx/plugins/CrapMechanics folder. While the old folder is still there the new version stays off (the BepInEx log says so). Nothing you made is lost: your settings and knob values are copied from the old files on the first launch, and the blueprints in the game&#x27;s blueprint folder are converted to the new part names when the game starts (a .bak-0.27 copy of each changed file is kept). For a blueprint kept somewhere else, close the game and run <strong>bp_convert.py</strong> from the plugin folder (instructions inside it). In multiplayer, everyone needs the same version.</p>
 <p><strong>Updating from 0.19.13?</strong> The old <strong>Piston 2</strong>, <strong>Piston 4</strong> and <strong>Piston 8</strong> are no longer in the mod: they were replaced by a single Piston (up to 8 m) and the Piston End block, so blueprints that use the old pistons need them replaced with the new Piston. Motors now glue only by the bottom of their base and the small fuel tanks only by their brackets (like the game&#x27;s tanks): in old blueprints, anything glued to their other faces needs to be glued again.</p>
 <h3>Description</h3>
@@ -34,6 +34,7 @@
 <li><strong>Small blue / green fuel tanks</strong> (1x2x1, 500 fuel).</li>
 <li>Wheels, motors, small tanks and the turret seat take only the space of their shape (like the game&#x27;s curved frames), so other parts and cables fit around them.</li>
 <li><strong>Mirror with V</strong>: every asymmetric part has a mirrored version; a mirrored bearing turns the other way with the same signal, so the left and right wheels of a mirrored car both push forward.</li>
+<li><strong>Ship Share</strong>: send a ship as one .aupship file. Click the share icon on it in the blueprint menu (or press Ctrl+E over it): the file is saved and copied, ready to paste in Discord with Ctrl+V. It carries the blueprint, the knob values and names of its blocks, the key bindings of its seats and your flight settings. Your friend clicks <strong>Import ship</strong> in the blueprint menu and picks it. Nobody&#x27;s settings or ships are overwritten: the imported copy gets its own block ids, and the settings that came with it apply only while that ship is in the garage or flying.</li>
 <li>Works with blueprints, time rewind and the game&#x27;s seat key bindings. Settings in the game&#x27;s options menu with Mod Menu, including extra inventory amounts for any block (other mods&#x27; blocks too).</li>
 </ul>
 <h3>Requirements</h3>
@@ -43,7 +44,7 @@
 <li>Components Framework (by CohoJET, on Nexus Mods)</li>
 <li>Mod Menu (optional: rebind this mod&#x27;s keys and change its settings in the game&#x27;s options menu)</li>
 </ul>
-<p>Tested on the Steam version of Approximately Up from 23 November 2026 (update 1.0.323).</p>
+<p>Tested on the Steam version of Approximately Up from 2 December 2026 (update 1.0.327).</p>
 <h3>Modding practice</h3>
 <p>No game files are redistributed. The archive contains only the mod&#x27;s own code (and, for Crap Mechanics, its own meshes, icons and the asset bundle built with the official Modkit). Meshes, materials and fonts from the game are linked at run time by name; nothing is copied out of the game.</p>
 <p>Install and uninstall by adding or removing the mod&#x27;s folder under BepInEx/plugins. Settings live in BepInEx/config and in the folder itself; blueprints and saves are never modified by the mod.</p>
@@ -64,4 +65,5 @@
 <li><strong>Camera 3P</strong>: Adds a different POV for the player (like minecraft F5).</li>
 <li><strong>Quick Start</strong>: Skips the main menu and the planet selection, going straight to the last saved location.</li>
 <li><strong>Time Rewind Binds</strong>: Adds configurable keybinds to Pause, Accelerate time and the Time Rewind panel buttons.</li>
+<li><strong>Clip Weld Unpatch</strong>: Brings clip welding back: place components overlapping in the garage (F7 turns it on and off).</li>
 </ul>

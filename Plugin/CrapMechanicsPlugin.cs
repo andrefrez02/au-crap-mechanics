@@ -31,11 +31,13 @@ namespace CrapMechanics
         public static ConfigEntry<bool> SoundSealCfg, SoundWatchCfg;   // 0.31.30 sound (SoundSeal.cs)
         public static ConfigEntry<bool> WeldFirstCfg, DragAsOneCfg;   // 0.31.23 / 0.31.24
         public static ConfigEntry<bool> ContactScalingCfg;   // 0.31.26 (U1)
+        public static ConfigEntry<bool> ZeroDivideCfg;   // 0.31.38
         public static ConfigEntry<bool> ThrustBalanceCfg; // 0.31.9
         public static ConfigEntry<float> RemotePower, RemoteRange; public static ConfigEntry<int> RemoteWindow;   // remote control (delivery 1)
         public static ConfigEntry<float> RemoteLongPress; public static ConfigEntry<bool> RemoteHand3D;   // remote control (delivery 2)
         public static ConfigEntry<float> RemoteHandLow; public static ConfigEntry<bool> RemoteGameBar;   // remote control (round 0.31.35)
         public static ConfigEntry<bool> PerfCacheCfg, PerfCompareCfg, PerfSplitWaitsCfg, SystemTimingCfg, SoundCompareCfg, SoundSettleCfg;   // 0.31.35 performance (Perf.cs, Ecs.cs, SoundSeal.cs)
+        public static ConfigEntry<float> SoundBurstCfg;   // 0.31.39
         public static ConfigEntry<bool> MpOwnerOnly, MpFakeClient, MpBreakClient, MpRingClient, MpNetLog, MpLoopback;   // 0.24.0-mp; 0.28.0: + net_log, test_loopback
         public static ConfigEntry<float>[] MotorSpeed = new ConfigEntry<float>[3], MotorImpulse = new ConfigEntry<float>[3], MotorConsumption = new ConfigEntry<float>[3];
         public static ConfigEntry<bool> DetailedLog, IsActive, ServoInvert; public static ConfigEntry<float> ServoSpeed, ServoTipSpeed;   // 0.26.14
@@ -266,6 +268,7 @@ namespace CrapMechanics
             SoundSealCfg = C.Bind("Air", "sound_sees_small_blocks", true, "The game's sound only sees blocks of 0.5 m or more of the part you are in: MicroFrames, Rubber Seals, the mod's blocks and every block of another part (a gate on pistons or bearings) do not muffle anything, so a gate that closes the air still lets the thrusters' noise in. On = the mod adds, for the sound only and only on your machine, the sides of the 0.5 m cells that MicroFrames, Rubber Seals and the parts on joints really close at this moment, tested with 49 short rays per side and the same rules as the air test (a side closes only if every ray is blocked; an open gate or a gap lets the sound through). Nothing is saved or sent to other players. Off = the game's own sound");
             // 0.31.35 (performance): the mod's sound cells go back to the cheap kind when nothing around them moves
             SoundSettleCfg = C.Bind("Air", "sound_cells_settle", true, "With sound_sees_small_blocks. The mod's sound cells next to a part on joints (a gate) or next to you are the 'moving' kind: the game redoes 27 cells of its sound grid for each of them on every update, on one thread, even while nothing moves (1300 to 1600 of them on a big ship). On = a new cell starts as the moving kind, so the game sees it at its next update with no rebuild of its whole grid (0.31.36; before, every batch of new cells asked for a rebuild, about 3 per second while a ship was being read; a new cell on the edge of the game's grid or outside it still asks for one, the grid has to grow); a still cell whose sides change becomes the moving kind at once, with no rebuild either; a moving-kind cell whose sides did not change for 5 s (10, 20... up to 60 s for a cell that keeps changing; 2 s for a new cell that never changed), that is not right around you and has no side waiting to be tested again, becomes the still kind again, all such cells in one go with one rebuild, at most every 10 s (every 4 s while 128 or more new cells wait, that is while a ship is being read). The sides given to the game are exactly the same either way, so the sound is the same. Off = as up to 0.31.34 (a cell that became the moving kind stays so, and a new cell or a still cell that changes asks for a full rebuild)");
+            SoundBurstCfg = C.Bind("Air", "sound_seal_burst_ms", 2f, new ConfigDescription("With sound_sees_small_blocks. Right after a launch, a split or a change of the part you are in, the mod tests every side of the sound cells again from zero (about 15 000 on a big ship), nearest to you first; at 0.35 ms of rays per frame that took about 50 s, and the thrusters were heard inside until then. While more than 256 sides wait, the rays now get up to this many ms per frame (never more than 6 % of the frame time), and back to 0.35 ms once the queue is short: at 30 fps or slower, 2 ms seals the ship about 6 times sooner. The result of each side is exactly the same, only sooner; the log says how long each batch took ('sound seal: N side(s) tested in X s'). 0.35 or less = as before", new AcceptableValueRange<float>(0f, 10f)));   // 0.31.39
             SealSolidCfg = C.Bind("Cheats", "rubber_seal_solid_percent", 100f, new ConfigDescription("CHEAT when below 100 (0.31.30, Andre: 'the gate is perfect and there is no room left in the ship'). How much of each Rubber Seal pushes things, counted from the glued face. 100 = the honest seal: the whole block is solid and only the 3 cm lip (2 cm on the mini) is soft. 50 = the half of the block nearest the lip is soft too: a gate can press into it as if the rubber squeezed. 0 = the whole seal is soft. The soft part still blocks the air, so below 100 the seal closes more than real rubber could. Steps of 12.5 % (1/8 of the block; a value between two steps keeps the more solid one). Changes the ships in flight within a second; the garage always uses the whole block", new AcceptableValueRange<float>(0f, 100f)));
             // 0.31.36: Bearing with Slip Ring (RingVisual.cs)
             RingEmbeddedTurns = C.Bind("Slip Ring", "embedded_ring_turns", true, "The slip ring built into the Bearing with Slip Ring is drawn turning with the piece on top, and the cables plugged into it stay with that piece. Off = the ring is drawn still; data and power pass the same. Takes effect at the next launch");
@@ -288,6 +291,7 @@ namespace CrapMechanics
             TraceCfg = C.Bind("Debug", "trace", false, "(debug) Writes one line per step of the mod cycle and per patched call, every frame. Use it to find where a native crash happens: the log is flushed line by line, so the LAST line is the last step that ran. It makes the log huge — turn it on only to reproduce a crash");
             MarkKey = CfgMigration.Of(C, C.Bind("Debug", "mark_error_key", "", "(debug) Key that marks an error: log line + screenshot + note window. Empty = off (default). E.g.: F8"), "Debug", "tecla_marcar_erro");
             FlightTraceCfg = C.Bind("Debug", "flight_trace", false, "(log only) Every 2 s for the first 3 minutes of each launch (then every 10 s) one 'trace:' line: which way the ship is turning (in the hull's axes), the centre of mass with the real masses and with the physics masses, the thrust of the thrusters that are pushing and the torque it makes around the real centre of mass, the same with every thruster at its garage pose, and the thrusters off the hull that moved from it. Changes nothing in the game");
+            ZeroDivideCfg = C.Bind("Physics", "thrust_zero_divide_fix", true, "The share of a thruster's push that its Linear stabilization owns does not accelerate the part: the game spends it turning the velocity the part already has onto the thrust axis, and only what is left of that budget accelerates (that is the game's design and the mod does not touch it). To turn the velocity the game divides by its length, and when the part is standing perfectly still there is nothing to turn and no guard: it computes 0/0 and the whole push of those thrusters is lost, every tick, so a ship on the ground with several times its weight in lift never moves and can never get out of it by itself. On = when that happens, and only then, the mod sets the stabilised share of that part to plain thrust for that tick, which is the limit of the game's own formula: the game then adds exactly the same vector as acceleration. Nothing is added or removed, the angular stabilisation and every part that does have a velocity to turn are left exactly as the game has them. Off = the game's 0/0");   // 0.31.38
             ThrustBalanceCfg = C.Bind("Debug", "thrust_balance_on_h", false, "In the garage, while the game's H display is on: a panel in the top right corner with the ship's mass and, for each group of thrusters pushing the same way (up, forward...), how far from the centre of mass its thrust line passes, which way it turns the ship and how far to move them. Reads only");
             MarkWindow = C.Bind("Debug", "mark_note_window", false, "true = the mark key (F8) also opens a small window to type what you saw (the game loses focus). false = it only takes the screenshot and writes the black box snapshot to the log, and the game keeps running");
             TurretAdjust = CfgMigration.Of(C, C.Bind("Debug", "turret_adjust_numpad", false, "(debug) Numpad / toggles the turret seat adjust mode (the numpad moves the seat/view). Off by default"), "Debug", "ajuste_turret_numpad");
@@ -299,6 +303,8 @@ namespace CrapMechanics
             PerfSplitWaitsCfg = C.Bind("Debug", "perf_split_waits", false, "(measuring) The time of each of the mod's hooks in the performance line includes waiting for the game's jobs (the first hook that touches the physics data after the solver waits for the solver). On = before each bundle of hooks the mod first lets the game finish its jobs and times that wait by itself ('performance+: perf_split_waits'), so the hook times are the mod's own work. The jobs do the same work; only the moment the game waits for them moves. Leave it off to play");
             SystemTimingCfg = C.Bind("Debug", "system_timing", false, "(measuring) Turn it on in flight: for 10 s every game system inside the physics tick is timed one by one, then two 'system timing:' lines list the groups and the 25 slowest systems (ms per tick) and this switches itself off. During those 10 s the mod runs the game's own loop over those systems itself (same systems, same order) with a clock around each");
             SoundCompareCfg = C.Bind("Debug", "sound_compare", false, "(proof) Each time [Air] sound_cells_settle turns moving-kind cells into still ones, the game's finished sound grid (the distance of every cell to you) is hashed before and after, and a 'sound compare:' line says SAME or DIFFERENT (or that it could not be compared because you or a cell changed in between)");
+
+            ShipShare.Bind(C);   // 0.31.40: [Share] (Ship Share, ShipShare.cs)
 
             // 0.24.0: removes from the .cfg the keys that no version of the mod reads anymore (old Portuguese sections and keys
             // replaced by a _vN). Runs after all the binds, so it doesn't delete anything CfgMigration.Of was still going to migrate.
@@ -356,50 +362,56 @@ namespace CrapMechanics
             catch (Exception) { }
         }
 
+        /// <summary>0.31.40 (Ship Share): the value in effect — the player's cfg, or the setting that came with the imported ship now in the
+        /// garage / flying (ShipShare.cs: only flight settings, never keys, debug or multiplayer ones).</summary>
+        public static T V<T>(ConfigEntry<T> e) => e == null ? default : ShipShare.Value(e);
+
         public static void Apply()
         {
-            JointSystem.PistonSpeed = PistonSpeed.Value; JointSystem.PistonImpulse = PistonImpulse.Value;
-            JointSystem.PistonConsumptionPerM = PistonConsumption.Value; JointSystem.MotorRamp = MotorRamp.Value; JointSystem.ForceReserve = ForceReserve.Value; JointSystem.ServoImpulse = ServoImpulse.Value; JointSystem.ServoDegrees = ServoDegrees.Value; JointSystem.ServoSpeed = ServoSpeed.Value; JointSystem.ServoTipSpeed = ServoTipSpeed.Value; JointSystem.ServoGain = ServoGain.Value; JointSystem.SnapBack = SnapBack.Value; JointSystem.PistonCollides = PistonCollides.Value; JointSystem.WholeUntilMoved = WholeUntilMoved.Value; JointSystem.TurretWholeUntilAimed = TurretWhole.Value; JointSystem.MassRatio = MassRatio.Value; Marker.NoteWindow = MarkWindow != null && MarkWindow.Value; JointSystem.MassFactorMax = MassFactorMax.Value; JointSystem.TurretMassFactor = TurretMassFactor.Value; JointSystem.PistonTiltMax = PistonTilt.Value; ModLog.Tracing = Dbg && TraceCfg != null && TraceCfg.Value;   // 0.24.0: Apply runs on every change in the menu — without this, turning on the trace in Mod Menu did nothing
+            JointSystem.PistonSpeed = V(PistonSpeed); JointSystem.PistonImpulse = V(PistonImpulse);
+            JointSystem.PistonConsumptionPerM = V(PistonConsumption); JointSystem.MotorRamp = V(MotorRamp); JointSystem.ForceReserve = V(ForceReserve); JointSystem.ServoImpulse = V(ServoImpulse); JointSystem.ServoDegrees = V(ServoDegrees); JointSystem.ServoSpeed = V(ServoSpeed); JointSystem.ServoTipSpeed = V(ServoTipSpeed); JointSystem.ServoGain = V(ServoGain); JointSystem.SnapBack = V(SnapBack); JointSystem.PistonCollides = V(PistonCollides); JointSystem.WholeUntilMoved = V(WholeUntilMoved); JointSystem.TurretWholeUntilAimed = V(TurretWhole); JointSystem.MassRatio = V(MassRatio); Marker.NoteWindow = MarkWindow != null && V(MarkWindow); JointSystem.MassFactorMax = V(MassFactorMax); JointSystem.TurretMassFactor = V(TurretMassFactor); JointSystem.PistonTiltMax = V(PistonTilt); ModLog.Tracing = Dbg && TraceCfg != null && V(TraceCfg);   // 0.24.0: Apply runs on every change in the menu — without this, turning on the trace in Mod Menu did nothing
             // 0.24.1: this remainder was INSIDE the comment above since 0.24.0 (solver, reinforcement, rails, servo... went back to the code's defaults)
-            JointSystem.ServoInvert = ServoInvert.Value; JointSystem.BearingSupport = BearingSupport.Value; Wheels.SportsFriction = WheelFriction.Value; Wheels.OffroadFriction = WheelFrictionOffroad.Value; JointSystem.SolverIterations = SolverIterations.Value; JointSystem.IterationsAlways = IterationsAlways.Value; JointSystem.Rigid = Stiffness.Value; JointSystem.ZeroGravLaunch = ZeroGravLaunch.Value; JointSystem.FitWait = FitWait.Value; JointSystem.BaseReinforce = BaseReinforce.Value; RadarIcon.Request = IconBeacon.Value; RadarIcon.Slot = IconSlot.Value; JointSystem.StartTime = StartTime.Value; JointSystem.StartPause = StartPause.Value; JointSystem.NoCollisionAtStart = NoCollision.Value; JointSystem.PistonRails = PistonRails.Value; JointSystem.PistonRailsPerMeter = PistonRailsPerMeter.Value; Couplers.MaxAngle = RecouplerAngle.Value; Couplers.Tolerance = RecouplerSlack.Value; Couplers.Join = RecouplerMerge.Value; Couplers.PullTime = RecouplerPull.Value; Couplers.HideNear = BeaconHide.Value; Couplers.HideOwn = BeaconOwn == null || BeaconOwn.Value; Couplers.BeaconPowerUse = BeaconConsumption.Value;
-            if (BonusExtras != null) Bonus.ExtrasCfg = BonusExtras.Value;
-            if (ThrusterForce != null) Thrusters.Multiplier = ThrusterForce.Value;
-            if (ThrusterJoints != null) JointBoost.Enabled = ThrusterJoints.Value;
-            if (RingGrowList != null) SlipRings.GrowList = RingGrowList.Value;
-            if (RingEmbeddedTurns != null) RingVisual.Turns = RingEmbeddedTurns.Value;
-            if (RingRebuildInTick != null) SlipRings.RebuildInTick = RingRebuildInTick.Value;
-            if (PowerWatchCfg != null) SlipRings.WatchPower = Dbg && PowerWatchCfg.Value;
-            if (FlightTraceCfg != null) FlightTrace.Enabled = Dbg && FlightTraceCfg.Value;
-            if (StrainWatchCfg != null) StrainWatch.Enabled = Dbg && StrainWatchCfg.Value;
-            if (DragWatchCfg != null) DragWatch.Enabled = Dbg && DragWatchCfg.Value;
-            if (NoDragCfg != null) DragWatch.NoDrag = Dbg && NoDragCfg.Value;
-            if (MomentumWatchCfg != null) MomentumWatch.Enabled = Dbg && MomentumWatchCfg.Value;
-            if (SealWatchCfg != null) SealWatch.Enabled = Dbg && SealWatchCfg.Value;   // 0.31.28 seal 2
-            if (SealSolidCfg != null) RubberSeal.SolidFraction = SealSolidCfg.Value / 100f;   // 0.31.30
-            if (SoundSealCfg != null) SoundSeal.Enabled = SoundSealCfg.Value;   // 0.31.30 sound
-            if (SoundWatchCfg != null) SoundSeal.Watch = Dbg && SoundWatchCfg.Value;
+            JointSystem.ServoInvert = V(ServoInvert); JointSystem.BearingSupport = V(BearingSupport); Wheels.SportsFriction = V(WheelFriction); Wheels.OffroadFriction = V(WheelFrictionOffroad); JointSystem.SolverIterations = V(SolverIterations); JointSystem.IterationsAlways = V(IterationsAlways); JointSystem.Rigid = V(Stiffness); JointSystem.ZeroGravLaunch = V(ZeroGravLaunch); JointSystem.FitWait = V(FitWait); JointSystem.BaseReinforce = V(BaseReinforce); RadarIcon.Request = V(IconBeacon); RadarIcon.Slot = V(IconSlot); JointSystem.StartTime = V(StartTime); JointSystem.StartPause = V(StartPause); JointSystem.NoCollisionAtStart = V(NoCollision); JointSystem.PistonRails = V(PistonRails); JointSystem.PistonRailsPerMeter = V(PistonRailsPerMeter); Couplers.MaxAngle = V(RecouplerAngle); Couplers.Tolerance = V(RecouplerSlack); Couplers.Join = V(RecouplerMerge); Couplers.PullTime = V(RecouplerPull); Couplers.HideNear = V(BeaconHide); Couplers.HideOwn = BeaconOwn == null || V(BeaconOwn); Couplers.BeaconPowerUse = V(BeaconConsumption);
+            if (BonusExtras != null) Bonus.ExtrasCfg = V(BonusExtras);
+            if (ThrusterForce != null) Thrusters.Multiplier = V(ThrusterForce);
+            if (ThrusterJoints != null) JointBoost.Enabled = V(ThrusterJoints);
+            if (RingGrowList != null) SlipRings.GrowList = V(RingGrowList);
+            if (RingEmbeddedTurns != null) RingVisual.Turns = V(RingEmbeddedTurns);
+            if (RingRebuildInTick != null) SlipRings.RebuildInTick = V(RingRebuildInTick);
+            if (PowerWatchCfg != null) SlipRings.WatchPower = Dbg && V(PowerWatchCfg);
+            if (FlightTraceCfg != null) FlightTrace.Enabled = Dbg && V(FlightTraceCfg);
+            if (StrainWatchCfg != null) StrainWatch.Enabled = Dbg && V(StrainWatchCfg);
+            if (DragWatchCfg != null) DragWatch.Enabled = Dbg && V(DragWatchCfg);
+            if (NoDragCfg != null) DragWatch.NoDrag = Dbg && V(NoDragCfg);
+            if (MomentumWatchCfg != null) MomentumWatch.Enabled = Dbg && V(MomentumWatchCfg);
+            if (SealWatchCfg != null) SealWatch.Enabled = Dbg && V(SealWatchCfg);   // 0.31.28 seal 2
+            if (SealSolidCfg != null) RubberSeal.SolidFraction = V(SealSolidCfg) / 100f;   // 0.31.30
+            if (SoundSealCfg != null) SoundSeal.Enabled = V(SoundSealCfg);   // 0.31.30 sound
+            if (SoundWatchCfg != null) SoundSeal.Watch = Dbg && V(SoundWatchCfg);
             // 0.31.35 performance
             Perf.On = Dbg;
-            if (PerfCacheCfg != null) { Ecs.CacheWanted = PerfCacheCfg.Value; Ecs.CacheCompare = Dbg && PerfCompareCfg.Value; Perf.SplitWaits = Dbg && PerfSplitWaitsCfg.Value; Perf.SystemTiming = Dbg && SystemTimingCfg.Value; SoundSeal.Compare = Dbg && SoundCompareCfg.Value; }
-            if (SoundSettleCfg != null) SoundSeal.Settle = SoundSettleCfg.Value;
+            if (PerfCacheCfg != null) { Ecs.CacheWanted = V(PerfCacheCfg); Ecs.CacheCompare = Dbg && V(PerfCompareCfg); Perf.SplitWaits = Dbg && V(PerfSplitWaitsCfg); Perf.SystemTiming = Dbg && V(SystemTimingCfg); SoundSeal.Compare = Dbg && V(SoundCompareCfg); }
+            if (SoundSettleCfg != null) SoundSeal.Settle = V(SoundSettleCfg);
+            if (SoundBurstCfg != null) SoundSeal.BurstMs = V(SoundBurstCfg);   // 0.31.39
             DebugReport();
-            if (FrameSeamCfg != null) FrameFaces.SeamLikeGame = FrameSeamCfg.Value;
-            if (WeldFirstCfg != null) JointSystem.WeldFirst = WeldFirstCfg.Value;
-            if (DragAsOneCfg != null) JointSystem.DragAsOne = DragAsOneCfg.Value;
-            if (ContactScalingCfg != null) JointSystem.ContactInertiaScaling = ContactScalingCfg.Value;   // 0.31.26 (U1)
-            if (ThrustBalanceCfg != null) ThrustBalance.Enabled = ThrustBalanceCfg.Value;
-            if (RemotePower != null) { RemoteComputer.PowerUse = RemotePower.Value; RemoteComputer.RangeM = RemoteRange.Value; RemoteComputer.WindowTicks = Math.Max(1, RemoteWindow.Value); }   // remote control (delivery 1)
-            if (RemoteLongPress != null) { Phone.ShortPress = RemoteLongPress.Value; Hotbar.Hand3D = RemoteHand3D.Value; }   // remote control (delivery 2)
-            if (RemoteHandLow != null) { Hotbar.HandLow = RemoteHandLow.Value; Hotbar.GameLook = RemoteGameBar.Value; }   // remote control (round 0.31.35)
-            if (MpOwnerOnly != null) { Multi.OwnerOnly = MpOwnerOnly.Value; Multi.FakeClient = MpFakeClient.Value; Multi.BreakOnClient = MpBreakClient.Value; Multi.RingOnClient = MpRingClient.Value; ModNet.Log = MpNetLog.Value; ModNet.Loopback = MpLoopback.Value; }   // 0.24.0-mp; 0.28.0
-            JointSystem.FuelConsumption = FuelConsumption.Value; JointSystem.FuelPower = FuelPower.Value; JointSystem.BrakeFactor = BrakeFactor.Value;
-            JointSystem.TurretSens = TurretSens.Value; JointSystem.TurretGain = TurretGain.Value; JointSystem.TurretMaxSpeed = TurretMaxSpeed.Value; JointSystem.TurretLinkAccel = System.Math.Max(10f, TurretLinkAccel.Value);
-            JointSystem.TurretInertia = TurretInertia.Value; JointSystem.ViewRotates = TurretViewRotates.Value; JointSystem.TurretCamera = TurretCamera.Value; JointSystem.BindsReach = Math.Max(JointSystem.GameReach, TurretReach.Value); JointSystem.SeatBindsReach = Math.Max(JointSystem.GameReach, SeatReach.Value);   /* 0.31.26 (item 25): the game's reach is 4.5 m (linear); a smaller value would shorten it */ Signal.Relink = SignalRelink.Value;
-            JointSystem.LoadAdjust(TurretSeatMode.Value, TurretSeatAdjust.Value, TurretPlayerB.Value, TurretViewA.Value);
-            try { if (Enum.TryParse<UnityEngine.InputSystem.Key>(TurretCursorKey.Value.Trim(), true, out var k)) JointSystem.TurretCursorKey = k; else ModLog.Warn("Turret Seat.cursor_key '" + TurretCursorKey.Value + "' does not exist; using LeftCtrl"); } catch (Exception) { }
-            for (int i = 0; i < 3; i++) { JointSystem.FuelMotorSpeed[i] = FuelMotorSpeed[i].Value; JointSystem.FuelMotorImpulse[i] = FuelMotorImpulse[i].Value; }
-            for (int i = 0; i < 3; i++) { JointSystem.MotorSpeed[i] = MotorSpeed[i].Value; JointSystem.MotorImpulse[i] = MotorImpulse[i].Value; JointSystem.MotorConsumption[i] = MotorConsumption[i].Value; }
-            JointSystem.DetailedLog = DetailedLog.Value;
+            if (FrameSeamCfg != null) FrameFaces.SeamLikeGame = V(FrameSeamCfg);
+            if (WeldFirstCfg != null) JointSystem.WeldFirst = V(WeldFirstCfg);
+            if (DragAsOneCfg != null) JointSystem.DragAsOne = V(DragAsOneCfg);
+            if (ContactScalingCfg != null) JointSystem.ContactInertiaScaling = V(ContactScalingCfg);   // 0.31.26 (U1)
+            if (ZeroDivideCfg != null) LiftFix.On = V(ZeroDivideCfg);   // 0.31.38
+            if (ThrustBalanceCfg != null) ThrustBalance.Enabled = V(ThrustBalanceCfg);
+            if (RemotePower != null) { RemoteComputer.PowerUse = V(RemotePower); RemoteComputer.RangeM = V(RemoteRange); RemoteComputer.WindowTicks = Math.Max(1, V(RemoteWindow)); }   // remote control (delivery 1)
+            if (RemoteLongPress != null) { Phone.ShortPress = V(RemoteLongPress); Hotbar.Hand3D = V(RemoteHand3D); }   // remote control (delivery 2)
+            if (RemoteHandLow != null) { Hotbar.HandLow = V(RemoteHandLow); Hotbar.GameLook = V(RemoteGameBar); }   // remote control (round 0.31.35)
+            if (MpOwnerOnly != null) { Multi.OwnerOnly = V(MpOwnerOnly); Multi.FakeClient = V(MpFakeClient); Multi.BreakOnClient = V(MpBreakClient); Multi.RingOnClient = V(MpRingClient); ModNet.Log = V(MpNetLog); ModNet.Loopback = V(MpLoopback); }   // 0.24.0-mp; 0.28.0
+            JointSystem.FuelConsumption = V(FuelConsumption); JointSystem.FuelPower = V(FuelPower); JointSystem.BrakeFactor = V(BrakeFactor);
+            JointSystem.TurretSens = V(TurretSens); JointSystem.TurretGain = V(TurretGain); JointSystem.TurretMaxSpeed = V(TurretMaxSpeed); JointSystem.TurretLinkAccel = System.Math.Max(10f, V(TurretLinkAccel));
+            JointSystem.TurretInertia = V(TurretInertia); JointSystem.ViewRotates = V(TurretViewRotates); JointSystem.TurretCamera = V(TurretCamera); JointSystem.BindsReach = Math.Max(JointSystem.GameReach, V(TurretReach)); JointSystem.SeatBindsReach = Math.Max(JointSystem.GameReach, V(SeatReach));   /* 0.31.26 (item 25): the game's reach is 4.5 m (linear); a smaller value would shorten it */ Signal.Relink = V(SignalRelink);
+            JointSystem.LoadAdjust(V(TurretSeatMode), V(TurretSeatAdjust), V(TurretPlayerB), V(TurretViewA));
+            try { if (Enum.TryParse<UnityEngine.InputSystem.Key>(V(TurretCursorKey).Trim(), true, out var k)) JointSystem.TurretCursorKey = k; else ModLog.Warn("Turret Seat.cursor_key '" + V(TurretCursorKey) + "' does not exist; using LeftCtrl"); } catch (Exception) { }
+            for (int i = 0; i < 3; i++) { JointSystem.FuelMotorSpeed[i] = V(FuelMotorSpeed[i]); JointSystem.FuelMotorImpulse[i] = V(FuelMotorImpulse[i]); }
+            for (int i = 0; i < 3; i++) { JointSystem.MotorSpeed[i] = V(MotorSpeed[i]); JointSystem.MotorImpulse[i] = V(MotorImpulse[i]); JointSystem.MotorConsumption[i] = V(MotorConsumption[i]); }
+            JointSystem.DetailedLog = V(DetailedLog);
         }
     }
 
@@ -509,7 +521,7 @@ namespace CrapMechanics
                     if (__instance.Pointer == Ecs.PtrTickPost && !ReplayLink.InPlayback()) { long t = TickProf.T0(); RemoteComputer.AfterTick(JointSystem.CurrentEm); TickProf.Add(TickProf.Remote, t); }   // 0.31.35: timed
                     // 0.31.26 (item 3): the thrusters have filled their buffers (SCTick_Thruster_Forces, inside this group) and the game's
                     // ApplyForces has not run yet [recon/SpaceshipPartsApplyForces.cs:6-7]: a welded group takes its thrust as one part
-                    if (__instance.Pointer == Ecs.PtrTickPre && !ReplayLink.InPlayback()) { long t = TickProf.T0(); JointSystem.ThrustAsOne(JointSystem.CurrentEm); TickProf.Add(TickProf.Thrust, t); }
+                    if (__instance.Pointer == Ecs.PtrTickPre && !ReplayLink.InPlayback()) { long t = TickProf.T0(); JointSystem.ThrustAsOne(JointSystem.CurrentEm); LiftFix.Step(JointSystem.CurrentEm); TickProf.Add(TickProf.Thrust, t); }
                     if (__instance.Pointer == Ecs.PtrTickPost) TickProf.TickEnd();   // 0.31.27: end of the tick (TickProf)
                 }
             }
@@ -573,9 +585,10 @@ namespace CrapMechanics
                 try { Phone.Guard(); } catch (Exception ex) { if (errors++ < 3) ModLog.Warn("phone guard: " + ex.Message); }   // remote control: closes the phone / gives the input back even when the cycle returns early
                 if (CrapMechanicsPlugin.IsActive == null || !CrapMechanicsPlugin.IsActive.Value) { if (world != null && world.IsCreated && !Unloading.Active) SoundSeal.Pause(world.EntityManager); return; }   // 0.31.30 sound: the mod's sound cells go too
                 if (Unloading.Window) return;   // 01/10: the game is unloading the world — no reading the ECS (0.31.26, item 14: only the 3 s after ClearGame)
-                if (Unloading.Pending) { Unloading.Confirm(); try { JointSystem.ForgetAll(); Ecs.ResetPointers(); FrameFaces.Forget(); SealWatch.Forget(); SoundSeal.Forget(); } catch (Exception ex) { ModLog.Warn("after unload: " + ex.Message); } }
+                if (Unloading.Pending) { Unloading.Confirm(); try { JointSystem.ForgetAll(); Ecs.ResetPointers(); FrameFaces.Forget(); SealWatch.Forget(); SoundSeal.Forget(); ShipShare.Forget(); } catch (Exception ex) { ModLog.Warn("after unload: " + ex.Message); } }
                 if (world != null && world.IsCreated) { try { Marker.Step(world.EntityManager); } catch (Exception ex) { if (errors++ < 5) ModLog.Error("mark: " + ex); } try { CircuitDump.Step(world.EntityManager); } catch (Exception ex) { if (errors++ < 5) ModLog.Error("circuit dump: " + ex); } }
                 InventoryTab.Step();
+                try { ShipShare.Frame(); } catch (Exception ex) { if (errors++ < 3) ModLog.Warn("ship share: " + ex.Message); }   // 0.31.40: export key in the blueprint menu, Inbox imports
                 float dt = UnityEngine.Time.deltaTime;
                 try { Props.Step(dt); } catch (Exception ex) { if (errors++ < 3) ModLog.Warn("properties: " + ex.Message); }   // 0.23.2
                 try { BlockIndex.Step(dt); } catch (Exception ex) { if (errors++ < 3) ModLog.Warn("blocks: " + ex.Message); }   // 0.29.0
@@ -620,6 +633,7 @@ namespace CrapMechanics
                 try { StrainWatch.Frame(world.EntityManager, dt); } catch (Exception ex) { if (errors++ < 3) ModLog.Warn("strain watch: " + ex.Message); }   // 0.31.14 (after JointSystem: links it breaks on purpose are already marked)
                 Ecs.End();
                 Measure(sw.Elapsed.TotalMilliseconds, dt);
+                try { ShipShare.WorldStep(world.EntityManager, dt); } catch (Exception ex) { if (errors++ < 3) ModLog.Warn("ship share: " + ex.Message); }   // 0.31.40: the flight settings of an imported ship while it is the one in the garage / flying
                 RadarIcon.Step(dt); JointSystem.T("radar icons — cycle end"); if (JointSystem.Trail > 0) JointSystem.Trail--;
             }
             catch (Exception ex) { if (errors++ < 5) ModLog.Error("Update: " + ex); }
@@ -669,7 +683,7 @@ namespace CrapMechanics
             }
             return menuOpen;
         }
-        void OnGUI() { try { JointSystem.DrawAdjust(); } catch (Exception ex) { if (errors++ < 5) ModLog.Error("OnGUI: " + ex); } try { ThrustBalance.Draw(); } catch (Exception ex) { if (errors++ < 5) ModLog.Error("OnGUI (thrust balance): " + ex); } try { Hotbar.Draw(); } catch (Exception ex) { if (errors++ < 5) ModLog.Error("OnGUI (hotbar): " + ex); } try { Phone.Draw(); } catch (Exception ex) { if (errors++ < 5) ModLog.Error("OnGUI (phone): " + ex); } }
+        void OnGUI() { try { JointSystem.DrawAdjust(); } catch (Exception ex) { if (errors++ < 5) ModLog.Error("OnGUI: " + ex); } try { ThrustBalance.Draw(); } catch (Exception ex) { if (errors++ < 5) ModLog.Error("OnGUI (thrust balance): " + ex); } try { Hotbar.Draw(); } catch (Exception ex) { if (errors++ < 5) ModLog.Error("OnGUI (hotbar): " + ex); } try { Phone.Draw(); } catch (Exception ex) { if (errors++ < 5) ModLog.Error("OnGUI (phone): " + ex); } try { ShipShare.Draw(); } catch (Exception ex) { if (errors++ < 5) ModLog.Error("OnGUI (ship share): " + ex); } }
         void LateUpdate() { try { if (JointSystem.SeatedTurret != null) JointSystem.TurretCameraLTW(false); } catch (Exception ex) { if (errors++ < 5) ModLog.Error("LateUpdate: " + ex); } }
         void OnApplicationQuit() { try { if (world != null && world.IsCreated) JointSystem.Clean(world.EntityManager); } catch (Exception) { } }
     }

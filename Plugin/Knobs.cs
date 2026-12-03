@@ -212,6 +212,17 @@ namespace CrapMechanics
             if (!saved.TryGetValue(guid, out var current) || Math.Abs(current - v) > 0.0005f) { saved[guid] = v; dirty = true; }
             return v;
         }
+        /// <summary>0.31.40 (Ship Share): a copy of every stored value (key = "{SCGuid}" or "{SCGuid}|{suffix}").</summary>
+        public static System.Collections.Generic.Dictionary<string, float> Snapshot() { LoadFile(); return new System.Collections.Generic.Dictionary<string, float>(saved); }
+        /// <summary>0.31.40 (Ship Share): values that came with an imported ship (its blocks have new SCGuids, so nothing of the player's is
+        /// replaced). Written to knobs.txt at once. Returns how many were added.</summary>
+        public static int Merge(System.Collections.Generic.Dictionary<string, float> add)
+        {
+            LoadFile(); int n = 0;
+            foreach (var kv in add) { if (string.IsNullOrEmpty(kv.Key) || float.IsNaN(kv.Value)) continue; saved[kv.Key] = kv.Value; n++; }
+            if (n > 0) { dirty = true; tStore = 99f; Store(0f); }
+            return n;
+        }
         /// <summary>Remote control, delivery 2: a value kept in knobs.txt under "{SCGuid}|{suffix}" that belongs to no actionable (the Remote
         /// Computer's start state per row, set on the phone in the garage). false = nothing stored (or this machine is a client).</summary>
         public static bool StoredValue(EntityManager em, Entity block, string suffix, out float v)

@@ -65,6 +65,16 @@ namespace CrapMechanics
             if (name.Length == 0) map.Remove(k); else map[k] = name;
             Version++; Save(); return true;
         }
+        /// <summary>0.31.40 (Ship Share): a copy of every name (key = "{SCGuid}|ch" or "{SCGuid}|r{n}").</summary>
+        public static Dictionary<string, string> Snapshot() { Load(); return new Dictionary<string, string>(map); }
+        /// <summary>0.31.40 (Ship Share): names that came with an imported ship (new SCGuids: nothing of the player's is replaced). Saved at once.</summary>
+        public static int Merge(Dictionary<string, string> add)
+        {
+            Load(); int n = 0;
+            foreach (var kv in add) { string v = Clean(kv.Value); if (string.IsNullOrEmpty(kv.Key) || kv.Key.IndexOf('\t') >= 0 || kv.Key.IndexOf('\n') >= 0 || v.Length == 0) continue; map[kv.Key] = v; n++; }
+            if (n > 0) { Version++; Save(); }
+            return n;
+        }
         /// <summary>A character the rename box accepts: printable, and never &lt; or &gt; (the phone draws names with rich text).</summary>
         public static bool Allowed(char c) => c >= ' ' && c != (char)127 && c != '<' && c != '>' && !char.IsControl(c) && !char.IsSurrogate(c);
         /// <summary>Trimmed, only allowed characters, at most MaxLen.</summary>

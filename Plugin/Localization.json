@@ -624,7 +624,22 @@
         "SC_BearingRing M_Prop1": "Servo range: 10 to 360 degrees (knob)",
         "SC_BearingRing M_Prop2": "Pass-through ports: 4 (Slip Ring built in)",
         "SC_BearingRing M_Prop3": "Angle output: degrees or -1..1 (switch)",
-        "SC_BearingRing M_Prop4": "Channels: 4 (data either way, or power)"
+        "SC_BearingRing M_Prop4": "Channels: 4 (data either way, or power)",
+        "SC_Share_ExportNoFile": "Export: this blueprint has no file yet (save it first)",
+        "SC_Share_ExportBad": "Export failed: unknown blueprint format",
+        "SC_Share_Exported": "Exported '{0}' ({1} knobs, {2} names, {3} settings)",
+        "SC_Share_ImportFailed": "Import failed: {0} (moved to Inbox/Failed)",
+        "SC_Share_Imported": "Imported '{0}' — blueprint menu, folder '{1}'",
+        "SC_Share_Reopen": "(close and reopen the menu)",
+        "SC_Share_Missing": "The sender also had: {0}",
+        "SC_Share_ProfileOn": "'{0}': using the flight settings that came with this ship ({1} differ from yours)",
+        "SC_Share_ProfileOff": "Your flight settings again",
+        "SC_Share_PointAt": "Point at a blueprint with the mouse, then press {0} to export it",
+        "SC_Share_ExportFailed": "Export failed: {0}",
+        "SC_Share_ImportButton": "Import ship",
+        "SC_Share_ImportTitle": "Import a shared ship (.aupship)",
+        "SC_Share_ImportFailedPick": "Import failed: {0}",
+        "SC_Share_Copied": "Copied: paste it in Discord (or in a folder) with Ctrl+V"
     },
     "portuguese": {
         "SC_Bearing_Name": "Bearing",
@@ -1251,6 +1266,21 @@
         "SC_BearingRing M_Prop1": "Faixa do servo: 10 a 360 graus (knob)",
         "SC_BearingRing M_Prop2": "Portas de passagem: 4 (Slip Ring embutido)",
         "SC_BearingRing M_Prop3": "Saída de ângulo: graus ou -1..1 (switch)",
-        "SC_BearingRing M_Prop4": "Canais: 4 (dados nos dois sentidos, ou energia)"
+        "SC_BearingRing M_Prop4": "Canais: 4 (dados nos dois sentidos, ou energia)",
+        "SC_Share_ExportNoFile": "Exportar: este blueprint ainda não tem arquivo (salve antes)",
+        "SC_Share_ExportBad": "Falha ao exportar: formato de blueprint desconhecido",
+        "SC_Share_Exported": "Exportado '{0}' ({1} knobs, {2} nomes, {3} configurações)",
+        "SC_Share_ImportFailed": "Falha ao importar: {0} (movido para Inbox/Failed)",
+        "SC_Share_Imported": "Importado '{0}' — menu de blueprints, pasta '{1}'",
+        "SC_Share_Reopen": "(feche e abra o menu)",
+        "SC_Share_Missing": "Quem mandou também tinha: {0}",
+        "SC_Share_ProfileOn": "'{0}': usando as configurações de voo que vieram com esta nave ({1} diferentes das suas)",
+        "SC_Share_ProfileOff": "Suas configurações de voo de novo",
+        "SC_Share_PointAt": "Aponte o mouse para um blueprint e aperte {0} para exportar",
+        "SC_Share_ExportFailed": "Falha ao exportar: {0}",
+        "SC_Share_ImportButton": "Importar nave",
+        "SC_Share_ImportTitle": "Importar uma nave compartilhada (.aupship)",
+        "SC_Share_ImportFailedPick": "Falha ao importar: {0}",
+        "SC_Share_Copied": "Copiado: cole no Discord (ou numa pasta) com Ctrl+V"
     }
 }

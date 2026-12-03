@@ -27,7 +27,7 @@ namespace CrapMechanics
         static Entity refBlock;
         static readonly Dictionary<ulong, string> names = new Dictionary<ulong, string>(); static bool namesDone;
 
-        public static void Forget() { vehicleKey = 0; refBlock = Entity.Null; StrainWatch.Forget(); }
+        public static void Forget() { vehicleKey = 0; refBlock = Entity.Null; StrainWatch.Forget(); LiftFix.Forget(); }
 
         static bool Prepare()
         {
@@ -151,7 +151,7 @@ namespace CrapMechanics
                 else Tg += math.cross(pos - cReal, f);
             }
             sb.Append(" | ").Append(pushing).Append(" thruster(s) pushing, ").Append(idle).Append(" idle").Append(noPower > 0 ? ", " + noPower + " WITHOUT POWER" : "");
-            if (pushing == 0) return sb.ToString();
+            if (pushing == 0) return sb.Append(LiftFix.Summary()).ToString();
             float fl2 = math.lengthsq(F); float3 lineAt = fl2 > 1e-6f ? math.cross(F, T) / fl2 : default;
             sb.Append(" | thrust ").Append((math.length(F) / 1000f).ToString("F0")).Append(" kN along hull ").Append(Dir(H(F)))
               .Append(" | torque around the real centre of mass ").Append((math.length(T) / 1000f).ToString("F1")).Append(" kN·m around hull ").Append(Dir(H(T)))
@@ -170,6 +170,7 @@ namespace CrapMechanics
                 if (moved.Count > 8) sb.Append("; +").Append(moved.Count - 8).Append(" more");
             }
             else sb.Append(" | no garage pose on the hull to compare with");
+            sb.Append(LiftFix.Summary());   // 0.31.38: where the lift goes inside the game's own rule
             return sb.ToString();
         }
     }

@@ -76,6 +76,14 @@ namespace CrapMechanics
         // read, and to none once it is read (a gate that works makes a few new cells: they wait for the usual batch). A born cell whose
         // sides change is an ordinary moving cell from then on (5 s of quiet).
         public static bool Settle = true;    // [Air] sound_cells_settle
+        // 0.31.39 (Andre, 02/12: "tentar otimizar essa vedação do som"). Right after a launch, a split or a change of the part you are in, every
+        // side is tested again from zero (about 15 000 on his ship), nearest to you first, 0.35 ms of rays per frame: about 50 s until the ship is
+        // sealed again, and the thrusters are heard inside meanwhile. The results are not kept across a part change on purpose: the new part's
+        // blocks may differ, and keeping a "closed" that is no longer true would seal a room the player did not close. So the work is the same;
+        // it just happens faster while there is a lot of it: while more than 256 sides wait, the budget grows to 6 % of the frame time, up to
+        // BurstMs (2 ms at 30 fps or slower: about 6x faster). Nothing about the result changes, only how soon it arrives. 0.35 or less = as before.
+        public static float BurstMs = 2f;    // [Air] sound_seal_burst_ms
+        static float tSealStart = -1f; static int sealTested0;
         public static bool Compare;          // [Debug] sound_compare (only with [Debug] debug_tools)
         const float QuietStart = 5f, QuietMax = 60f, SettleEvery = 10f, BornQuiet = 2f, BornEvery = 4f; const int SettleMin = 32, BornBatch = 128;
 
@@ -536,7 +544,9 @@ namespace CrapMechanics
         static void Work(EntityManager em)
         {
             if (work.Count == 0 && hotWork.Count == 0) return;
-            long t0 = Stopwatch.GetTimestamp(); long lim = (long)(BudgetMs * Stopwatch.Frequency / 1000.0);
+            float budget = Budget();
+            if (tSealStart < 0f && work.Count + hotWork.Count >= 256) { tSealStart = UnityEngine.Time.unscaledTime; sealTested0 = tested; }   // 0.31.39: a big batch begins
+            long t0 = Stopwatch.GetTimestamp(); long lim = (long)(budget * Stopwatch.Frequency / 1000.0);
             // review: first the quick test of closed sides near a part that moved: the 9 rays most likely to find an opening (corners, centre,
             // edge middles). One passes = open now. All blocked = it stays closed until the full test (already queued) says otherwise
             while (hotWork.Count > 0 && Stopwatch.GetTimestamp() - t0 < lim)
@@ -556,6 +566,24 @@ namespace CrapMechanics
                 tested++;
                 if (cl != p.closed) { p.closed = cl; SidesOf(pk); }
             }
+            SealTiming();
+        }
+
+        /// <summary>0.31.39: the ray budget of this frame (see BurstMs).</summary>
+        static float Budget()
+        {
+            int waiting = work.Count + hotWork.Count;
+            if (BurstMs <= BudgetMs || waiting < 256) return BudgetMs;
+            float frameMs = UnityEngine.Time.unscaledDeltaTime * 1000f;
+            return Math.Max(BudgetMs, Math.Min(BurstMs, frameMs * 0.06f));
+        }
+
+        /// <summary>0.31.39: one log line when a big batch of sides (a launch, a split, a new part) has been tested: how many and how long.</summary>
+        static void SealTiming()
+        {
+            if (tSealStart < 0f || work.Count + hotWork.Count > 0) return;
+            int n = tested - sealTested0; float s = UnityEngine.Time.unscaledTime - tSealStart; tSealStart = -1f;
+            if (n >= 256) ModLog.Info("sound seal: " + n + " side(s) tested in " + s.ToString("F1") + " s (rays up to " + Math.Max(BudgetMs, BurstMs).ToString("F2") + " ms per frame while more than 256 waited; [Air] sound_seal_burst_ms)");
         }
 
         static readonly List<Ref> gather = new List<Ref>(256);
@@ -1224,7 +1252,7 @@ namespace CrapMechanics
         {
             int n = 0;
             foreach (var c in cells.Values) if (!Ecs.IsNull(c.proxy)) { Kill(em, c); n++; }
-            cells.Clear(); pairs.Clear(); regs.Clear(); work.Clear(); hotWork.Clear(); sidesDirty.Clear(); pending.Clear(); toDyn.Clear(); blocks.Clear();
+            cells.Clear(); pairs.Clear(); regs.Clear(); work.Clear(); hotWork.Clear(); tSealStart = -1f; sidesDirty.Clear(); pending.Clear(); toDyn.Clear(); blocks.Clear();
             if (n > 0) { Rebuild(em); ModLog.Info("sound seal: " + n + " cell(s) removed (" + why + ") — testing again"); }
             proxies = 0; bornLive = 0; lastLog = ""; listenerOpen = false; cmpStage = 0; writes++;
         }
@@ -1233,7 +1261,7 @@ namespace CrapMechanics
         {
             int n = 0;
             foreach (var c in cells.Values) if (!Ecs.IsNull(c.proxy)) { Kill(em, c); n++; }
-            cells.Clear(); pairs.Clear(); regs.Clear(); work.Clear(); hotWork.Clear(); sidesDirty.Clear(); pending.Clear(); toDyn.Clear(); blocks.Clear(); others.Clear();
+            cells.Clear(); pairs.Clear(); regs.Clear(); work.Clear(); hotWork.Clear(); tSealStart = -1f; sidesDirty.Clear(); pending.Clear(); toDyn.Clear(); blocks.Clear(); others.Clear();
             own = null; active = false; proxies = 0; bornLive = 0; listenerKey = long.MinValue; listenerOpen = false; lastLog = ""; cmpStage = 0; writes++;
             if (forgetOwn) { ownCache.Clear(); curPart = Entity.Null; }
             if (n > 0) { Rebuild(em); ModLog.Info("sound seal: " + n + " cell(s) removed — " + why + " (the game's own sound)"); }
@@ -1260,7 +1288,7 @@ namespace CrapMechanics
         /// <summary>World unload: forget everything without touching the ECS (the next run sweeps whatever survived).</summary>
         public static void Forget()
         {
-            cells.Clear(); pairs.Clear(); regs.Clear(); work.Clear(); hotWork.Clear(); sidesDirty.Clear(); pending.Clear(); toDyn.Clear(); blocks.Clear(); others.Clear(); ownCache.Clear(); mine.Clear(); posedAt.Clear();
+            cells.Clear(); pairs.Clear(); regs.Clear(); work.Clear(); hotWork.Clear(); tSealStart = -1f; sidesDirty.Clear(); pending.Clear(); toDyn.Clear(); blocks.Clear(); others.Clear(); ownCache.Clear(); mine.Clear(); posedAt.Clear();
             own = null; active = false; proxies = 0; bornLive = 0; curPart = Entity.Null; listenerKey = long.MinValue; listenerOpen = false; lastLog = ""; sweepNeeded = true; tRefresh = 99f;
             sssPtr = IntPtr.Zero; sssOrder = int.MinValue; cmpStage = 0; quietList.Clear();
         }

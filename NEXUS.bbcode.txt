@@ -1,6 +1,6 @@
 [size=6][b]Crap Mechanics [i]- Physics Objects / Cars and more![/i][/b][/size]
 
-[b]Game update 1.0.323 (23 November 2026): update to 0.31.37.[/b] With any older version every block of the mod fails to start (the log fills with "Method not found" and the Mechanics tab is almost empty): the update split the game's cable colliders in four, and the mod's Drive Shaft copies them from the game's own cable. 0.31.37 takes them whatever the game calls them, so it works on this update and on the one before it.
+[b]Game update 1.0.327 (December 2026):[/b] the game now glues more sides of its blocks, and every port. A ship built before may now be glued where it wasn't, for example a ring of blocks closing around a bearing or piston. Then that joint doesn't move and the log says it is "still attached to the base through another path": move the block that now glues across the joint. Older versions of the mod (before 0.31.37) fail on every update since 1.0.323: update to the latest.
 
 [b]Updating from 0.25.0 or older?[/b] The mod's files now have English names: [b]delete the old BepInEx/plugins/Mecanica folder[/b] and install the new BepInEx/plugins/CrapMechanics folder. While the old folder is still there the new version stays off (the BepInEx log says so). Nothing you made is lost: your settings and knob values are copied from the old files on the first launch, and the blueprints in the game's blueprint folder are converted to the new part names when the game starts (a .bak-0.27 copy of each changed file is kept). For a blueprint kept somewhere else, close the game and run [b]bp_convert.py[/b] from the plugin folder (instructions inside it). In multiplayer, everyone needs the same version.
 
@@ -45,6 +45,7 @@ This mod was vibe-coded, I designed it and tested but didn't write the code.
 [*][b]Small blue / green fuel tanks[/b] (1x2x1, 500 fuel).[/*]
 [*]Wheels, motors, small tanks and the turret seat take only the space of their shape (like the game's curved frames), so other parts and cables fit around them.[/*]
 [*][b]Mirror with V[/b]: every asymmetric part has a mirrored version; a mirrored bearing turns the other way with the same signal, so the left and right wheels of a mirrored car both push forward.[/*]
+[*][b]Ship Share[/b]: send a ship as one .aupship file. Click the share icon on it in the blueprint menu (or press Ctrl+E over it): the file is saved and copied, ready to paste in Discord with Ctrl+V. It carries the blueprint, the knob values and names of its blocks, the key bindings of its seats and your flight settings. Your friend clicks [b]Import ship[/b] in the blueprint menu and picks it. Nobody's settings or ships are overwritten: the imported copy gets its own block ids, and the settings that came with it apply only while that ship is in the garage or flying.[/*]
 [*]Works with blueprints, time rewind and the game's seat key bindings. Settings in the game's options menu with Mod Menu, including extra inventory amounts for any block (other mods' blocks too).[/*]
 [/list]
 
@@ -56,7 +57,7 @@ This mod was vibe-coded, I designed it and tested but didn't write the code.
 [*]Components Framework (by CohoJET, on Nexus Mods)[/*]
 [*]Mod Menu (optional: rebind this mod's keys and change its settings in the game's options menu)[/*]
 [/list]
-Tested on the Steam version of Approximately Up from 23 November 2026 (update 1.0.323).
+Tested on the Steam version of Approximately Up from 2 December 2026 (update 1.0.327).
 
 [size=5][b]Modding practice[/b][/size]
 
@@ -86,6 +87,7 @@ A few parts (the small fuel tanks, the turret seat, the Shaft Transmitter, the L
 [*][b]Camera 3P[/b]: Adds a different POV for the player (like minecraft F5).[/*]
 [*][b]Quick Start[/b]: Skips the main menu and the planet selection, going straight to the last saved location.[/*]
 [*][b]Time Rewind Binds[/b]: Adds configurable keybinds to Pause, Accelerate time and the Time Rewind panel buttons.[/*]
+[*][b]Clip Weld Unpatch[/b]: Brings clip welding back: place components overlapping in the garage (F7 turns it on and off).[/*]
 [/list]
 [line]
 

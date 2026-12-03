@@ -61,7 +61,7 @@ namespace CrapMechanics
 
         static float MultiplierOf(ulong h)
         {
-            float m = Multiplier * (nameOf.TryGetValue(h, out var n) && PerBlock.TryGetValue(n, out var c) ? c.Value : 1f);
+            float m = Multiplier * (nameOf.TryGetValue(h, out var n) && PerBlock.TryGetValue(n, out var c) ? CrapMechanicsPlugin.V(c) : 1f);
             return Math.Abs(m - 1f) < 0.005f ? 1f : m;
         }
 
@@ -155,6 +155,6 @@ namespace CrapMechanics
                   .Append(" each (game's ").Append(baseline.TryGetValue(kv.Key, out var b) ? b.mag.ToString("F0") : "?").Append("), multiplier ").Append(MultiplierOf(kv.Key).ToString("0.##")).Append('\n');
             return sb.Length == 0 ? "  none\n" : sb.ToString();
         }
-        static IEnumerable<string> Sig() { foreach (var kv in PerBlock) yield return kv.Value.Value.ToString("0.###"); }
+        static IEnumerable<string> Sig() { foreach (var kv in PerBlock) yield return CrapMechanicsPlugin.V(kv.Value).ToString("0.###"); }
     }
 }

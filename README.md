@@ -2,7 +2,7 @@
 
 > Pistons, bearings, electric and fuel motors, drive shafts, slip rings, wheels, pedals, a steering wheel, a turret seat, a recoupler, a beacon, small fuel tanks, rubber seals that keep a room airtight and a computer you work from a phone in your hand: build working cars, rovers, cranes, turrets and airtight ships in Approximately Up.
 
-**Game update 1.0.323 (23 November 2026): update to 0.31.37.** With any older version every block of the mod fails to start (the log fills with "Method not found" and the Mechanics tab is almost empty): the update split the game's cable colliders in four, and the mod's Drive Shaft copies them from the game's own cable. 0.31.37 takes them whatever the game calls them, so it works on this update and on the one before it.
+**Game update 1.0.327 (December 2026):** the game now glues more sides of its blocks, and every port. A ship built before may now be glued where it wasn't, for example a ring of blocks closing around a bearing or piston. Then that joint doesn't move and the log says it is "still attached to the base through another path": move the block that now glues across the joint. Older versions of the mod (before 0.31.37) fail on every update since 1.0.323: update to the latest.
 
 **Updating from 0.25.0 or older?** The mod's files now have English names: **delete the old BepInEx/plugins/Mecanica folder** and install the new BepInEx/plugins/CrapMechanics folder. While the old folder is still there the new version stays off (the BepInEx log says so). Nothing you made is lost: your settings and knob values are copied from the old files on the first launch, and the blueprints in the game's blueprint folder are converted to the new part names when the game starts (a .bak-0.27 copy of each changed file is kept). For a blueprint kept somewhere else, close the game and run **bp_convert.py** from the plugin folder (instructions inside it). In multiplayer, everyone needs the same version.
 
@@ -44,6 +44,7 @@ This mod was vibe-coded, I designed it and tested but didn't write the code.
 - **Small blue / green fuel tanks** (1x2x1, 500 fuel).
 - Wheels, motors, small tanks and the turret seat take only the space of their shape (like the game's curved frames), so other parts and cables fit around them.
 - **Mirror with V**: every asymmetric part has a mirrored version; a mirrored bearing turns the other way with the same signal, so the left and right wheels of a mirrored car both push forward.
+- **Ship Share**: send a ship as one `.aupship` file. Click the share icon on it in the blueprint menu (or press Ctrl+E over it): the file is saved and copied, ready to paste in Discord with Ctrl+V. It carries the blueprint, the knob values and names of its blocks, the key bindings of its seats and your flight settings. Your friend clicks **Import ship** in the blueprint menu and picks it. Nobody's settings or ships are overwritten: the imported copy gets its own block ids, and the settings that came with it apply only while that ship is in the garage or flying.
 - Works with blueprints, time rewind and the game's seat key bindings. Settings in the game's options menu with Mod Menu, including extra inventory amounts for any block (other mods' blocks too).
 
 ## Requirements
@@ -53,7 +54,7 @@ This mod was vibe-coded, I designed it and tested but didn't write the code.
 - Components Framework (by CohoJET, on Nexus Mods)
 - Mod Menu (optional: rebind this mod's keys and change its settings in the game's options menu)
 
-Tested on the Steam version of Approximately Up from 23 November 2026 (update 1.0.323).
+Tested on the Steam version of Approximately Up from 2 December 2026 (update 1.0.327).
 
 ## Modding practice
 
@@ -80,12 +81,13 @@ A few parts (the small fuel tanks, the turret seat, the Shaft Transmitter, the L
 - **Camera 3P**: Adds a different POV for the player (like minecraft F5).
 - **Quick Start**: Skips the main menu and the planet selection, going straight to the last saved location.
 - **Time Rewind Binds**: Adds configurable keybinds to Pause, Accelerate time and the Time Rewind panel buttons.
+- **Clip Weld Unpatch**: Brings clip welding back: place components overlapping in the garage (F7 turns it on and off).
 
 <details><summary>Nexus description (HTML, ready to paste)</summary>
 
 ```html
 <h2>Crap Mechanics <em>- Physics Objects / Cars and more!</em></h2>
-<p><strong>Game update 1.0.323 (23 November 2026): update to 0.31.37.</strong> With any older version every block of the mod fails to start (the log fills with &quot;Method not found&quot; and the Mechanics tab is almost empty): the update split the game&#x27;s cable colliders in four, and the mod&#x27;s Drive Shaft copies them from the game&#x27;s own cable. 0.31.37 takes them whatever the game calls them, so it works on this update and on the one before it.</p>
+<p><strong>Game update 1.0.327 (December 2026):</strong> the game now glues more sides of its blocks, and every port. A ship built before may now be glued where it wasn&#x27;t, for example a ring of blocks closing around a bearing or piston. Then that joint doesn&#x27;t move and the log says it is &quot;still attached to the base through another path&quot;: move the block that now glues across the joint. Older versions of the mod (before 0.31.37) fail on every update since 1.0.323: update to the latest.</p>
 <p><strong>Updating from 0.25.0 or older?</strong> The mod&#x27;s files now have English names: <strong>delete the old BepInEx/plugins/Mecanica folder</strong> and install the new BepInEx/plugins/CrapMechanics folder. While the old folder is still there the new version stays off (the BepInEx log says so). Nothing you made is lost: your settings and knob values are copied from the old files on the first launch, and the blueprints in the game&#x27;s blueprint folder are converted to the new part names when the game starts (a .bak-0.27 copy of each changed file is kept). For a blueprint kept somewhere else, close the game and run <strong>bp_convert.py</strong> from the plugin folder (instructions inside it). In multiplayer, everyone needs the same version.</p>
 <p><strong>Updating from 0.19.13?</strong> The old <strong>Piston 2</strong>, <strong>Piston 4</strong> and <strong>Piston 8</strong> are no longer in the mod: they were replaced by a single Piston (up to 8 m) and the Piston End block, so blueprints that use the old pistons need them replaced with the new Piston. Motors now glue only by the bottom of their base and the small fuel tanks only by their brackets (like the game&#x27;s tanks): in old blueprints, anything glued to their other faces needs to be glued again.</p>
 <h3>Description</h3>
@@ -120,6 +122,7 @@ A few parts (the small fuel tanks, the turret seat, the Shaft Transmitter, the L
 <li><strong>Small blue / green fuel tanks</strong> (1x2x1, 500 fuel).</li>
 <li>Wheels, motors, small tanks and the turret seat take only the space of their shape (like the game&#x27;s curved frames), so other parts and cables fit around them.</li>
 <li><strong>Mirror with V</strong>: every asymmetric part has a mirrored version; a mirrored bearing turns the other way with the same signal, so the left and right wheels of a mirrored car both push forward.</li>
+<li><strong>Ship Share</strong>: send a ship as one .aupship file. Click the share icon on it in the blueprint menu (or press Ctrl+E over it): the file is saved and copied, ready to paste in Discord with Ctrl+V. It carries the blueprint, the knob values and names of its blocks, the key bindings of its seats and your flight settings. Your friend clicks <strong>Import ship</strong> in the blueprint menu and picks it. Nobody&#x27;s settings or ships are overwritten: the imported copy gets its own block ids, and the settings that came with it apply only while that ship is in the garage or flying.</li>
 <li>Works with blueprints, time rewind and the game&#x27;s seat key bindings. Settings in the game&#x27;s options menu with Mod Menu, including extra inventory amounts for any block (other mods&#x27; blocks too).</li>
 </ul>
 <h3>Requirements</h3>
@@ -129,7 +132,7 @@ A few parts (the small fuel tanks, the turret seat, the Shaft Transmitter, the L
 <li>Components Framework (by CohoJET, on Nexus Mods)</li>
 <li>Mod Menu (optional: rebind this mod&#x27;s keys and change its settings in the game&#x27;s options menu)</li>
 </ul>
-<p>Tested on the Steam version of Approximately Up from 23 November 2026 (update 1.0.323).</p>
+<p>Tested on the Steam version of Approximately Up from 2 December 2026 (update 1.0.327).</p>
 <h3>Modding practice</h3>
 <p>No game files are redistributed. The archive contains only the mod&#x27;s own code (and, for Crap Mechanics, its own meshes, icons and the asset bundle built with the official Modkit). Meshes, materials and fonts from the game are linked at run time by name; nothing is copied out of the game.</p>
 <p>Install and uninstall by adding or removing the mod&#x27;s folder under BepInEx/plugins. Settings live in BepInEx/config and in the folder itself; blueprints and saves are never modified by the mod.</p>
@@ -150,6 +153,7 @@ A few parts (the small fuel tanks, the turret seat, the Shaft Transmitter, the L
 <li><strong>Camera 3P</strong>: Adds a different POV for the player (like minecraft F5).</li>
 <li><strong>Quick Start</strong>: Skips the main menu and the planet selection, going straight to the last saved location.</li>
 <li><strong>Time Rewind Binds</strong>: Adds configurable keybinds to Pause, Accelerate time and the Time Rewind panel buttons.</li>
+<li><strong>Clip Weld Unpatch</strong>: Brings clip welding back: place components overlapping in the garage (F7 turns it on and off).</li>
 </ul>
 ```
 
@@ -213,6 +217,13 @@ Most blocks have a mirrored version (press **V** in the garage), so the left and
   the turret, but with normal inertia and limited acceleration (`Turret Seat.link_acceleration`, °/s²), so it doesn't explode when a
   wheel touches the ground. A plate on its own (one face) works as before. If the base and the plates are on the SAME structure and
   the base has nothing else, the whole ship turns with the aim.
+
+## Ship Share (0.31.40)
+
+- **Export**: open the blueprint menu and click the share icon in the corner of a ship (or point at it and press `Ctrl+E`, `[Share] export_key`). `<name>.aupship` is written to `Documents/Crap Mechanics Workshop/Exported` (another folder with `[Share] folder`) and put in the clipboard: Ctrl+V in Discord attaches it. It is a zip with `ship.bp`, `ship.bpmeta`, `ship.bpex` (when the ship has extra data) `crapmech.json` and `seats/*.seat`: the knob values and Remote Computer names of that ship's blocks, the key bindings of its seats (the game keeps them outside the blueprint, in `SeatKeyBindings`), the flight settings, and the list of mods the sender had.
+- **Import**: click **Import ship** (next to the Workshop button) and pick the files (the window opens in Downloads), or put `.aupship` files in `Documents/Crap Mechanics Workshop/Inbox` (imported every 3 s, then moved to `Inbox/Imported`, or `Inbox/Failed` + a `.txt` with the reason). The ship appears in the blueprint menu folder **Crap Mechanics: Workshop**; an open menu refreshes itself.
+- **Nothing of yours is replaced**: every block of the imported copy gets a new id (the game keeps the ids when you save a ship again, and the mod keeps knob values and names by id), so the copy's knobs and names are its own.
+- **Flight settings**: only the sections that change how the ship's blocks behave travel (Thrusters, Physics, Piston, motors, Bearing, Wheel, Recoupler, Slip Ring, Signal, Cheats, and `Turret Seat` whole_until_aimed / mass_factor_max / gain / max_speed / link_acceleration / infinite_inertia, `Beacon` power, `Remote Computer` power / range_m / wireless_send_ticks, `Air` frame_seam_like_game). They are kept in `config/CrapMechanics/ships/<id>.txt` and are in effect only while that ship (or one saved from it) is in the garage or flying. Your `.cfg` is never written. `[Share] use_ship_settings = false` = always your settings; delete the profile file to fly that ship with yours.
 
 ## Mark error (debug)
 
@@ -341,6 +352,9 @@ Offline converter, for blueprints kept somewhere else (a copy, a download) or to
    Each changed file is copied to `<name>.bp.bak-0.27` first, and a file it doesn't fully understand is left alone.
 
 ## Changelog
+- 0.31.40: **Ship Share**: a ship travels as one `.aupship` file with its knob values, names, seat key bindings and flight settings; import by dropping it in `Documents/Crap Mechanics Workshop/Inbox`. Imported blocks get new ids and the settings apply only to that ship, so nobody's config is overwritten.
+- 0.31.39: faster sound sealing after a launch (`[Air] sound_seal_burst_ms`).
+- 0.31.38: fixed a ship standing still with its lift thrusters on never leaving the ground (the game's 0/0 in the thrust stabilisation; `[Physics] thrust_zero_divide_fix`).
 - 0.31.37: for the game update of 23 November (1.0.323): it split each cable collider in four and every block of the mod failed to start ("Method not found"). The Drive Shaft now takes the game's cable colliders whatever they are called.
 - 0.31.36: new block **Bearing with Slip Ring** (and its mirrored version): the 4 pass-through ports of the base are paired with the 4 ports of the built-in ring, and the ring, its plugs and the cables turn with the piece on top (`[Slip Ring] embedded_ring_turns = false` draws the ring still). Mirrored version of the Remote Computer. The in-flight hotbar now has the game's own dark slots. Fixed a wrong size used when the phone in your hand was made.
 - 0.31.35: Remote Computer rows can be **inputs**: a 4th switch per row picks OUTPUT or INPUT, and an input row shows on the phone the number arriving by cable or on its channel, in the colour and with the decimals you choose. The channel and every button can be **named** (at the computer with E, or with the pencil on the phone). The mod asks the game far fewer questions per physics tick, and sound cells that stopped changing go back to still (`[Debug] perf_read_cache`, `[Air] sound_cells_settle`).
