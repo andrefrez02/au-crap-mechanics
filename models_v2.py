@@ -330,7 +330,23 @@ BEARING_KNOB_S = {1.0: BEARING_KNOB, 0.5: (-0.065, -0.08)}; BEARING_LED_S = {1.0
 # 0.23.0: on the mini the two free cells are on the -X side, so the angle output goes to the -Z face (next to the pass-through one) and the
 # +Z panel gets the LED (+X edge), switch (middle) and knob — the switch doesn't fit on the right of the knob on a 0.25 block.
 BEARING_SWITCH_S = {1.0: BEARING_SWITCH, 0.5: (0.010, -0.08)}
-BEARING_PANEL_S = {1.0: (-0.0625, 0.345), 0.5: (-0.010, 0.190)}   # (center x, width) of the +Z panel: makes room for the switch and gets out from under the output's pocket
+BEARING_PANEL_S = {1.0: (-0.0625, 0.345), 0.5: (-0.010, 0.190)}
+# 0.32.0 (a player, via Andre: "set the bearing's maximum and minimum angle separately"): a second knob = the servo's MIN side (how far a
+# signal of -1 turns; the old knob is the MAX side, signal +1). Bearing: on the +Z panel between the LED and the max knob (seen from outside,
+# +X on the left: output, LED, MIN, MAX, switch). Mini: the +Z panel is full, so it goes on the -X face (+X in the M version), centred on the
+# base. The plugin tells the two knobs apart by position (Knobs.IsMinKnob).
+BEARING_KNOB_MIN = (-0.042, -0.16)
+MINI_KNOB_MIN_YZ = (-0.0625, 0.0)
+def knob_side(c, pos, axis_v, r=0.02, h=0.016, sfx="KnobMin"):
+    """0.32.0: knob_panel on a +-X face (axis_v = +1 face +X / -1 face -X). The game turns it in X (_rotationMin (-150,0,0) / _rotationMax
+    (150,0,0)); the pointer line is up (+Y) in the middle of the travel, like knob_panel's."""
+    x, y, z = pos
+    c.ring(0, (x + axis_v * 0.0008, y, z), r + 0.004, r + 0.011, 0.0016, DARK, n=16)
+    knob = Mesh()
+    knob.cylinder(0, (axis_v * 0.007, 0, 0), r, h, MEDIUM, n=12, chamfer=0.002)
+    xt = axis_v * (0.007 + h / 2)
+    knob.box(min(xt, xt + axis_v * 0.001), max(xt, xt + axis_v * 0.001), 0.003, r - 0.0025, -0.0022, 0.0022, LIGHT)
+    return (sfx, knob, (x, y, z), (1, 1, 1), (0, 0, 0))   # (center x, width) of the +Z panel: makes room for the switch and gets out from under the output's pocket
 def knob_panel(c, pos, axis_v, n_marks=0, r=0.02, h=0.016, sfx="Knob"):
     """0.19.2: knob lying on a vertical panel (axis = +1 panel +Z / -1 panel -Z): ring of marks on the panel + the knob (extra "Knob").
     0.19.3 (Andre: "the knob on the bearing is inside the model"): the game's EPC_Actionable_Knob WRITES the knob's rotation
@@ -383,8 +399,10 @@ def bearing(ports=None, spin=False, s=1.0, ring=False):
     # entirely) and the disc starts 4 mm above (y0d); the track sits in those 4 mm
     base_top = -0.08 * s if s >= 1 else 0.0
     y0d = -0.01 * s if s >= 1 else 0.004
+    # 0.32.0: on the mini the -X face gets the panel of the MIN knob instead of the vents
+    side_mx = side if s >= 1 else [centered_recess(MINI_KNOB_MIN_YZ[0], MINI_KNOB_MIN_YZ[1], 0.075, 0.075, 0.006 * s, PAINT, DARK)]
     p.chamfered_box(-h, h, -h, base_top, -h, h, PAINT, top=0.015 * s, base=0.006 * s, vert=0.015 * s,
-                      recesses={"-y": rec_y, "+x": side, "-x": side,
+                      recesses={"-y": rec_y, "+x": side, "-x": side_mx,
                                 "+z": rec_zp + [centered_recess(BEARING_PANEL_S[s][0], -0.16 * s, BEARING_PANEL_S[s][1], 0.09 * s, 0.006 * s, PAINT, DARK)],
                                 "-z": rec_zn})
     # track: dark outer ring, inner ring, balls in the middle (from the top of the base to the disc: y -0.08..-0.01 on the bearing; -0.025..-0.005 on the mini)
@@ -431,6 +449,9 @@ def bearing(ports=None, spin=False, s=1.0, ring=False):
     extras_.append(knob_panel(c, (kx, ky, h - 0.006 * s), 1))   # 0.19.2: servo angle knob
     sx, sy = BEARING_SWITCH_S[s]
     extras_.append(switch_panel(c, (sx, sy, h - 0.006 * s), 1, 1.0 if s >= 1 else 0.85))
+    # 0.32.0: the MIN knob (after the switch: the extras before it keep their order)
+    if s >= 1: extras_.append(knob_panel(c, (BEARING_KNOB_MIN[0], BEARING_KNOB_MIN[1], h - 0.006 * s), 1, sfx="KnobMin"))
+    else: extras_.append(knob_side(c, (-(h - 0.006 * s), MINI_KNOB_MIN_YZ[0], MINI_KNOB_MIN_YZ[1]), -1))
     if ring:
         # 0.31.36: the ring plate = slip_ring() as it is, with the +-X ports brought to the plate's own space. Two extras, ALWAYS the last two.
         rb, rp, _ = slip_ring([((q[0], q[1] - BEARING_RING_Y, q[2]), d, t) for q, d, t in (ports or []) if d in (0, 1)], 0.5)
@@ -882,7 +903,11 @@ TURRET_TRIGGER_TRAVEL = 20.0
 # plate"): 4 sets of 4 pass-through ports without a kind on the sides of the BASE (y -1.1875, the base's cell), in the plates' order:
 # 0-3 -X (left plate), 4-7 +X (right), 8-11 -Z (back), 12-15 +Z (= the top plate, which has no side of its own). (0.12.2: no output, no triggers)
 TURRET_PORTS = ([((-0.6875, -1.1875, z), 1, 5) for z in (-0.1875, -0.0625, 0.0625, 0.1875)] + [((0.6875, -1.1875, z), 0, 5) for z in (-0.1875, -0.0625, 0.0625, 0.1875)]
-                 + [((x, -1.1875, -0.6875), 5, 5) for x in (-0.1875, -0.0625, 0.0625, 0.1875)] + [((x, -1.1875, 0.6875), 4, 5) for x in (-0.1875, -0.0625, 0.0625, 0.1875)])   # 0.22.2: kind 5 (colorless plug, like the Frame Quarter With Ports)   # 6.25 cm into the base's face (0.75)
+                 + [((x, -1.1875, -0.6875), 5, 5) for x in (-0.1875, -0.0625, 0.0625, 0.1875)] + [((x, -1.1875, 0.6875), 4, 5) for x in (-0.1875, -0.0625, 0.0625, 0.1875)]
+                 # 0.32.0 (Andre: "two outputs on the front of the turret seat, blue, both together in the same corner"): left / right mouse button
+                 # (1 while pressed, seated and aiming), on the +Z face of the base at the -X corner (seen from the front: right of the 4
+                 # pass-through ports; left button on the left). LAST in the list: the pass-through ones keep their index (SlipRings.NOutputs = 2).
+                 + [((-0.5625, -1.1875, 0.6875), 4, 1), ((-0.6875, -1.1875, 0.6875), 4, 1)])   # 0.22.2: kind 5 (colorless plug, like the Frame Quarter With Ports)   # 6.25 cm into the base's face (0.75)
 
 
 def _mark():
@@ -1595,6 +1620,246 @@ def phone_dock(ports=None):
     return c, p, [("phone", ph, tuple(float(v) for v in P), (1, 1, 1), (0, 0, 0))]
 
 
+# ------------------------------------------------------------------ pilot seat (0.32.0)
+# Andre (a player building a mech: "I just need to read the mouse movements"): the game's SC_Seat as it is (gen_prefabs.pilot_seat copies its
+# GameObjects: Lower, Piston, Upper, height lever), plus two consoles of our own. Front console (on the plate, +Z edge, one cell tall): the 4
+# OUTPUTS on its front face (mouse yaw, mouse pitch, button 1, button 2) and, on its top, the two range knobs and the angle / speed switch.
+# Right armrest (+X: the right hand of whoever sits facing +Z), fixed on the plate: the two physical buttons (the game's EPC_Actionable_Button,
+# bindable from the seat like any button). The plugin (PilotSeat.cs) finds the actionables by these positions.
+PILOT_BOUNDS = (1.0, 2.0, 1.0)
+PILOT_CONSOLE = (-0.25, 0.25, -1.0, -0.875, 0.375, 0.5)   # x0, x1, y0, y1, z0, z1
+PILOT_PORTS = [((0.1875, -0.9375, 0.4375), 4, 1), ((0.0625, -0.9375, 0.4375), 4, 1), ((-0.0625, -0.9375, 0.4375), 4, 1), ((-0.1875, -0.9375, 0.4375), 4, 1)]
+PILOT_KNOB_YAW = (0.17, 0.4375)     # (x, z) on the console's top
+PILOT_KNOB_PITCH = (0.075, 0.4375)
+PILOT_SWITCH = (-0.04, 0.4375)
+# 0.32.1 (Andre, with the astronaut sitting: "the pilot seat's arm can go further forward"): the armrest, its post and the buttons 0.15 m toward +Z
+PILOT_ARM = (0.385, 0.475, -0.505, -0.445, -0.10, 0.37)   # armrest bar (x0, x1, y0, y1, z0, z1)
+PILOT_POST = (0.40, 0.46, -0.96, -0.505, 0.09, 0.21)
+# 0.32.3 (Andre: "add the other arm and put one button on each arm"): the left armrest is the right one mirrored in X; button 1 (red) on the
+# right armrest, button 2 (blue) on the left one, both where the hand rests
+PILOT_BUTTONS = ((0.43, 0.27), (-0.43, 0.27))   # (x, z) of button 1 (right arm) and button 2 (left arm), on the armrests' tops
+PILOT_BUTTON_TRAVEL = 0.006
+BUTTON_RED, BUTTON_BLUE = (190, 55, 45, 30), (50, 105, 200, 30)
+
+
+def knob_top(c, pos, r=0.02, h=0.016, sfx="Knob"):
+    """0.32.0: knob lying on a horizontal panel (axis +Y), like knob_panel; the game turns it in Y (_rotationMin (0,-150,0) / _rotationMax
+    (0,150,0)); the pointer line points to +Z in the middle of the travel."""
+    x, y, z = pos
+    c.ring(1, (x, y + 0.0008, z), r + 0.004, r + 0.011, 0.0016, DARK, n=16)
+    knob = Mesh()
+    knob.cylinder(1, (0, 0.007, 0), r, h, MEDIUM, n=12, chamfer=0.002)
+    yt = 0.007 + h / 2
+    knob.box(-0.0022, 0.0022, yt, yt + 0.001, 0.003, r - 0.0025, LIGHT)
+    return (sfx, knob, (x, y, z), (1, 1, 1), (0, 0, 0))
+
+
+def switch_top(c, pos, scl=1.0, sfx="Switch"):
+    """0.32.0: switch_panel on a horizontal panel: the rod stands along +Y, the prefab tilts it in X (on / off)."""
+    x, y, z = pos
+    lu, lv = 0.055 * scl, 0.034 * scl
+    c.box(x - lu / 2, x + lu / 2, y - 0.004 * scl, y + 0.0008, z - lv / 2, z + lv / 2, DARK)
+    c.box(x - lu / 2 + 0.006 * scl, x + lu / 2 - 0.006 * scl, y - 0.007 * scl, y + 0.0004, z - lv / 2 + 0.006 * scl, z + lv / 2 - 0.006 * scl, BLACK)
+    sw = Mesh()
+    sw.box(-0.009 * scl, 0.009 * scl, 0.004 * scl, 0.019 * scl, -0.0055 * scl, 0.0055 * scl, LIGHT)
+    sw.box(-0.011 * scl, 0.011 * scl, -0.002 * scl, 0.006 * scl, -0.008 * scl, 0.008 * scl, MEDIUM)
+    return (sfx, sw, (x, y, z), (1, 1, 1), (0, 0, 0))
+
+
+def pilot_seat(ports=None):
+    """(body, paintable, extras = 2 knobs + switch + 2 buttons, preview = the game's seat). Only the two consoles are ours."""
+    c, p = Mesh(), Mesh()
+    x0, x1, y0, y1, z0, z1 = PILOT_CONSOLE
+    top_rec = [centered_recess(0.065, 0.4375, 0.34, 0.09, 0.006, PAINT, DARK)]
+    p.chamfered_box(x0, x1, y0, y1, z0, z1, PAINT, top=0.01, base=0.0, vert=0.01,
+                    recesses={"+z": ports_on_face(c, ports or PILOT_PORTS, 2, 1, z1), "+y": top_rec})
+    yk = y1 - 0.006
+    extras_ = [knob_top(c, (PILOT_KNOB_YAW[0], yk, PILOT_KNOB_YAW[1]), sfx="KnobYaw"),
+               knob_top(c, (PILOT_KNOB_PITCH[0], yk, PILOT_KNOB_PITCH[1]), sfx="KnobPitch"),
+               switch_top(c, (PILOT_SWITCH[0], yk, PILOT_SWITCH[1]))]
+    # both armrests (0.32.3: the left one = the right one mirrored): post + bar (paintable), a dark pad on top with the button's well
+    for sx in (1, -1):
+        q = PILOT_POST; x0, x1 = sorted((sx * q[0], sx * q[1])); p.chamfered_box(x0, x1, q[2], q[3], q[4], q[5], PAINT, top=0.0, base=0.0, vert=0.008)
+        a = PILOT_ARM; x0, x1 = sorted((sx * a[0], sx * a[1])); p.chamfered_box(x0, x1, a[2], a[3], a[4], a[5], PAINT, c=0.01)
+        c.box(x0 + 0.008, x1 - 0.008, a[3], a[3] + 0.002, a[4] + 0.02, a[5] - 0.02, DARK)
+    a = PILOT_ARM
+    for i, (bx, bz) in enumerate(PILOT_BUTTONS):
+        c.ring(1, (bx, a[3] + 0.0025, bz), 0.019, 0.026, 0.001, BLACK, n=12)
+        b = Mesh(); b.cylinder(1, (0, 0.007, 0), 0.018, 0.012, BUTTON_RED if i == 0 else BUTTON_BLUE, n=12, chamfer=0.003)
+        extras_.append(("Button%d" % (i + 1), b, (bx, a[3] + 0.002, bz), (1, 1, 1), (0, 0, 0)))
+    preview = None
+    if GAME_MESH_DIR:
+        preview = Mesh()
+        try:
+            import export_glb
+            for fpath, pos, color in (("Seat Lower.asset", (0, -1, 0), BODY), ("Seat Upper.asset", (0, -0.775, 0), BODY),
+                                      ("Seat Upper Paintable.asset", (0, -0.775, 0), (205, 205, 205, 20)), ("Seat Lever.asset", (0.1379, -0.815, 0), BODY)):
+                path_ = os.path.join(GAME_MESH_DIR, fpath)
+                if not os.path.exists(path_): continue
+                vpos, vnrm, vcor, idx = export_glb.read_mesh(path_)
+                P0 = np.array(pos, float)
+                for k in range(0, len(idx), 3):
+                    preview.tris.append(tuple(P0 + np.array(vpos[idx[k + i]]) for i in range(3)) + (color,))
+        except Exception as ex:
+            print("preview of the game's seat (pilot):", ex)
+    return c, p, extras_, preview
+
+
+def square_mask(c, y, r, half, color, n=48):
+    """0.32.1: a flat plate (facing +Y) filling a square well of side 2*half, with a round window of radius r in the middle. n multiple of 8,
+    so the square's corners fall on segment boundaries."""
+    def circ(a): return np.array([r * math.sin(a), y, r * math.cos(a)])
+    def sq(a):
+        dx, dz = math.sin(a), math.cos(a); t = half / max(abs(dx), abs(dz)); return np.array([dx * t, y, dz * t])
+    for k in range(n):
+        a0, a1 = 2 * math.pi * k / n, 2 * math.pi * (k + 1) / n
+        c.quad_(circ(a0), sq(a0), sq(a1), circ(a1), color, nrm=(0, 1, 0))
+
+
+# ------------------------------------------------------------------ gyroscope sensor (0.32.0; 0.32.1 = inputs instead of switch/button, live attitude display)
+# Andre ("the angle that is missing from the game's Gyro-Line" — its yaw, and its use in space): a 0.5 x 0.25 x 0.5 box that reads its own
+# orientation from the physics (no sum: nothing drifts). +Z = forward, +Y = up, in whatever way it is mounted.
+# 0.32.1 (Andre: "instead of the switch it could be an input too, then the button and the switch go away, the drawing gets bigger ... the static
+# drawing is too ugly, it could draw the ship's angle in real time like the Gyro-Line does"): no actionables. +Z face, bottom row: pitch, roll,
+# yaw (degrees) and the RESET input; top row: pitch, roll and yaw speed (degrees/s) and the MODE input (0 = gravity, 1 = free). Power on -Z.
+# On top: an attitude indicator. Under a dark mask with a round window, the "Horizon" disc (sky half +Z, ground half -Z, horizon line and a
+# small pitch ladder) that the plugin turns with the roll and slides with the pitch; on the mask's band, the "Heading" marker that the plugin
+# turns with the yaw; a fixed orange aircraft symbol in the middle and a forward arrow on the top plate (+Z). GyroSensor.cs finds the two
+# moving renderers by these positions (GYRO_HORIZON_Y / GYRO_HEADING_Y, on the block's vertical axis).
+GYRO_BOUNDS = (0.5, 0.25, 0.5)
+GYRO_PORTS = [((0.1875, -0.0625, 0.1875), 4, 1), ((0.0625, -0.0625, 0.1875), 4, 1), ((-0.0625, -0.0625, 0.1875), 4, 1), ((-0.1875, -0.0625, 0.1875), 4, 0),
+              ((0.1875, 0.0625, 0.1875), 4, 1), ((0.0625, 0.0625, 0.1875), 4, 1), ((-0.0625, 0.0625, 0.1875), 4, 1), ((-0.1875, 0.0625, 0.1875), 4, 0),
+              ((0.1875, -0.0625, -0.1875), 5, 2)]
+GYRO_RECESS = 0.34          # square well on the top (side), centred on the block
+GYRO_RECESS_DEPTH = 0.03
+GYRO_WIN_R = 0.131          # the mask's round window
+GYRO_DISC_R = 0.154         # the horizon disc: covers the window when slid (0.154 - 0.022 >= 0.131) and stays inside the main body, in front of the knob shelf (0.154 + 0.022 < 0.18)
+GYRO_PITCH_SLIDE = 0.022
+GYRO_HORIZON_Y = 0.125 - 0.016
+GYRO_HEADING_Y = 0.125 - 0.0014   # 0.32.6: the heading mark rides on top of the bezel
+GYRO_SKY, GYRO_GROUND, GYRO_ORANGE = (70, 125, 190, 54), (125, 85, 50, 54), (235, 130, 30, 54)
+# 0.32.4 (Andre, with the gyroscope on a vertical panel: "its default position should be changeable, a knob on top, and knobs for its starting
+# angles, like the game's radar and Gyro-Line"): 4 knobs — MOUNT (how it is mounted: 6 presets) and YAW / PITCH / ROLL offsets.
+# 0.32.5 (Andre: "all the knobs in one row on top, closer to the power input"): one row along the back (-Z, the power port's side).
+# 0.32.6 (Andre, with the game's radar and Gyro-Line next to it: "can the knob be identical? ... nicer detail, curves, bevels, vanilla level"):
+# the knobs ARE the game's (mesh "Knob A", by marker; KNOB_A_GUID in gen_prefabs) and sit like on the Gyro-Line: on a shelf whose top is
+# at the Gyro-Line's top height (0.095), pivot 0.0074 above it, so they end inside the block's box. GyroSensor.cs finds them by these positions.
+GYRO_SHELF_Y = 0.095
+GYRO_SHELF_Z = -0.18        # the shelf goes from the back face to here
+GYRO_KNOB_Y = GYRO_SHELF_Y + 0.0074
+GYRO_KNOB_Z = -0.215
+GYRO_KNOBS = (("KnobMount", -0.18, GYRO_KNOB_Z), ("KnobYaw", -0.06, GYRO_KNOB_Z), ("KnobPitch", 0.06, GYRO_KNOB_Z), ("KnobRoll", 0.18, GYRO_KNOB_Z))
+KNOB_A_DARK, KNOB_A_WHITE = (42, 42, 42, 0), (234, 234, 234, 0)
+
+
+def knob_a(pos, sfx):
+    """0.32.6: stand-in for the game's "Knob A" (octagon, radius 0.026, from 7 mm under the pivot to 20 mm above, white pointer to +Z) — only the
+    inventory picture uses it: in the prefab the renderer points to the game's own mesh."""
+    k = Mesh()
+    k.cylinder(1, (0, 0.0065, 0), 0.0259, 0.027, KNOB_A_DARK, n=8, rot0=math.pi / 8, chamfer=0.004)
+    y = 0.0202
+    k.tri(np.array([-0.0075, y, 0.002]), np.array([0.0, y, 0.0279]), np.array([0.0075, y, 0.002]), KNOB_A_WHITE, nrm=(0, 1, 0))
+    k.quad_(np.array([-0.0075, y, 0.002]), np.array([0.0075, y, 0.002]), np.array([0.004, y, -0.004]), np.array([-0.004, y, -0.004]), KNOB_A_WHITE, nrm=(0, 1, 0))
+    return (sfx, k, tuple(pos), (1, 1, 1), (0, 0, 0))
+
+
+def gyroscope(ports=None):
+    c, p = Mesh(), Mesh()
+    hx, hy, hz = [b / 2 for b in GYRO_BOUNDS]
+    ports = ports or GYRO_PORTS
+    side = [centered_recess(-0.012, 0.115, 0.15, 0.13, 0.006, DARK, DARK), centered_recess(-0.012, -0.045, 0.15, 0.11, 0.006, DARK, DARK)]   # (y, z): two sunk panels, like the Gyro-Line's sides
+    # the main body (front, the display) and the lower shelf at the back with the knobs
+    p.chamfered_box(-hx, hx, -hy, hy, GYRO_SHELF_Z, hz, PAINT, c=0.012,
+                    recesses={"+z": ports_on_face(c, ports, 2, 1, hz), "+x": side, "-x": side,
+                              "+y": [centered_recess(0, 0, GYRO_RECESS, GYRO_RECESS, GYRO_RECESS_DEPTH, BLACK, DARK)]})
+    shelf_side = [centered_recess(-0.025, -0.215, 0.11, 0.045, 0.005, DARK, DARK)]
+    p.chamfered_box(-hx, hx, -hy, GYRO_SHELF_Y, -hz, GYRO_SHELF_Z + 0.04, PAINT, c=0.012,
+                    recesses={"-z": ports_on_face(c, ports, 2, -1, -hz), "+x": shelf_side, "-x": shelf_side})
+    ym = hy - 0.008
+    square_mask(c, ym, GYRO_WIN_R, GYRO_RECESS / 2, DARK)                                   # the mask over the well, with the round window
+    R = GYRO_WIN_R                                                                           # the bezel: a raised ring with a slanted inner lip
+    c.lathe([(R, 0.0), (R + 0.021, 0.0), (R + 0.016, 0.006), (R + 0.004, 0.006), (R, 0.0)], 1, (0, ym, 0), MEDIUM, n=48, lids=False,
+            colors=[DARK, MEDIUM, BODY, LIGHT])
+    yb = ym + 0.0063
+    for k in range(-3, 4):                                                                  # bank marks on the bezel, every 30 degrees around the front
+        a = k * math.pi / 6
+        rr0, rr1 = R + 0.006, R + (0.015 if k == 0 else 0.013)
+        u = np.array([math.sin(a), 0, math.cos(a)]); t = np.array([math.cos(a), 0, -math.sin(a)]) * (0.0022 if k == 0 else 0.0013)
+        P0, P1 = u * rr0 + np.array([0, yb, 0]), u * rr1 + np.array([0, yb, 0])
+        c.quad_(P0 - t, P1 - t, P1 + t, P0 + t, BLACK, nrm=(0, 1, 0))
+    for sx in (-1, 1):                                                                      # 4 screws on the mask's corners
+        for sz in (-1, 1):
+            c.cylinder(1, (sx * 0.152, ym + 0.0008, sz * 0.152), 0.0075, 0.0016, LIGHT, n=8, rot0=math.pi / 8)
+            c.box(sx * 0.152 - 0.005, sx * 0.152 + 0.005, ym + 0.0016, ym + 0.0019, sz * 0.152 - 0.001, sz * 0.152 + 0.001, BLACK)
+    ya = hy - 0.012                                                                         # the fixed aircraft symbol (orange), above the disc
+    c.box(-0.075, -0.022, ya - 0.0015, ya + 0.0015, -0.004, 0.004, GYRO_ORANGE)
+    c.box(0.022, 0.075, ya - 0.0015, ya + 0.0015, -0.004, 0.004, GYRO_ORANGE)
+    c.box(-0.022, -0.016, ya - 0.0015, ya + 0.0015, -0.018, 0.004, GYRO_ORANGE)
+    c.box(0.016, 0.022, ya - 0.0015, ya + 0.0015, -0.018, 0.004, GYRO_ORANGE)
+    c.cylinder(1, (0, ya, 0), 0.006, 0.003, GYRO_ORANGE, n=10)
+    az = hz - 0.04                                                                          # forward arrow on the front strip (+Z), in a dark inlay
+    c.box(-0.05, 0.05, hy - 0.0002, hy + 0.0003, az - 0.026, az + 0.026, DARK)
+    c.tri(np.array([-0.022, hy + 0.0008, az - 0.016]), np.array([0, hy + 0.0008, az + 0.018]), np.array([0.022, hy + 0.0008, az - 0.016]), LIGHT, nrm=(0, 1, 0))
+    # the moving parts: the horizon disc (turned by the roll, slid by the pitch) and the heading marker (turned by the yaw)
+    hzn = Mesh()
+    Rd = GYRO_DISC_R
+    hzn.arc(1, (0, 0, 0), 0.0005, Rd, 0.002, -math.pi / 2, math.pi / 2, GYRO_SKY, n=24)
+    hzn.arc(1, (0, 0, 0), 0.0005, Rd, 0.002, math.pi / 2, 3 * math.pi / 2, GYRO_GROUND, n=24)
+    hzn.box(-Rd + 0.01, Rd - 0.01, 0.001, 0.0016, -0.0025, 0.0025, LIGHT)                  # the horizon line
+    for zz, w in ((0.025, 0.03), (0.05, 0.045), (-0.025, 0.03), (-0.05, 0.045)):              # pitch ladder
+        hzn.box(-w / 2, w / 2, 0.001, 0.0016, zz - 0.0012, zz + 0.0012, LIGHT)
+    hdg = Mesh()
+    r0, r1 = R + 0.004, R + 0.017
+    hdg.tri(np.array([0, 0.0005, r0]), np.array([0.009, 0.0005, r1]), np.array([-0.009, 0.0005, r1]), GYRO_ORANGE, nrm=(0, 1, 0))
+    hdg.tri(np.array([0, -0.0003, r0]), np.array([0.009, -0.0003, r1]), np.array([-0.009, -0.0003, r1]), GYRO_ORANGE, nrm=(0, -1, 0))
+    extras_ = [("Horizon", hzn, (0.0, GYRO_HORIZON_Y, 0.0), (1, 1, 1), (0, 0, 0)), ("Heading", hdg, (0.0, GYRO_HEADING_Y, 0.0), (1, 1, 1), (0, 0, 0))]
+    for sfx, kx, kz in GYRO_KNOBS:
+        extras_.append(knob_a((kx, GYRO_KNOB_Y, kz), sfx))
+    return c, p, extras_
+
+
+# ------------------------------------------------------------------ reaction wheel (0.32.0; 0.32.1 = a 4x1x4 plate with a flywheel that turns)
+# Andre ("both are cool to have"). 0.32.1 (Andre: "the 4x4 block doesn't match and has too much empty space ... 2x2x2, 2x4x1 or 4x4x1"): a
+# 0.5 x 0.125 x 0.5 plate like the Slip Ring, glue on all 6 faces. +Z edge: inputs pitch, yaw, roll (-1..1 of the maximum torque, block axes:
+# +Z forward, +Y up) and the output (how full the flywheel is, -1..1, the fullest axis); power on the -Z edge. On top, in a round well, the
+# "Flywheel" (an extra renderer on the block's axis) that ReactionWheel.cs spins as fast as the flywheel is full (direction = its sign).
+WHEEL_BOUNDS = (0.5, 0.125, 0.5)
+WHEEL_PORTS = [((0.1875, 0.0, 0.1875), 4, 0), ((0.0625, 0.0, 0.1875), 4, 0), ((-0.0625, 0.0, 0.1875), 4, 0), ((-0.1875, 0.0, 0.1875), 4, 1),
+               ((0.1875, 0.0, -0.1875), 5, 2)]
+WHEEL_FLY_Y = 0.0625 - 0.009
+# 0.32.8 (Andre: "two switches so the reaction wheel locks at any angle"): on the -Z edge, next to the power port, two switches — PITCH hold
+# (x -0.0625) and YAW hold (x -0.1875). On = the wheel holds that axis where it was when switched on (its input is then ignored). ReactionWheel.cs
+# finds them by these positions.
+WHEEL_SWITCHES = (("SwitchPitch", -0.0625), ("SwitchYaw", -0.1875))
+
+
+def reaction_wheel(ports=None):
+    c, p = Mesh(), Mesh()
+    hx, hy = 0.25, 0.0625
+    ports = ports or WHEEL_PORTS
+    rec = {"+z": ports_on_face(c, ports, 2, 1, hx), "-z": ports_on_face(c, ports, 2, -1, -hx) + [centered_recess(-0.125, 0.0, 0.23, 0.09, 0.004, DARK, DARK)],
+           "+y": [centered_recess(0, 0, 0.42, 0.42, 0.018, BLACK, DARK)]}
+    p.chamfered_box(-hx, hx, -hy, hy, -hx, hx, PAINT, c=0.006, recesses=rec)
+    extras_ = [switch_panel(c, (sx, 0.0, -hx + 0.004), -1, sfx=sfx) for sfx, sx in WHEEL_SWITCHES]   # 0.32.8: the hold switches
+    yt = hy - 0.003
+    square_mask(c, yt, 0.19, 0.21, DARK)                                        # the well's mask, round window
+    c.ring(1, (0, yt + 0.0004, 0), 0.19, 0.197, 0.0008, MEDIUM, n=40)        # rim
+    for i in range(4):                                                         # 4 screws on the mask's corners
+        a = math.pi / 4 + i * math.pi / 2
+        c.cylinder(1, (0.205 * math.cos(a), yt + 0.0005, 0.205 * math.sin(a)), 0.006, 0.001, LIGHT, n=8, rot0=math.pi / 8)
+    c.cylinder(1, (0, hy - 0.017, 0), 0.03, 0.004, MEDIUM, n=12)              # the bearing under the hub
+    fw = Mesh()                                                                # the flywheel: rim, web with 6 holes, hub
+    fw.ring(1, (0, 0, 0), 0.15, 0.185, 0.008, LIGHT, n=36)
+    fw.cylinder(1, (0, -0.001, 0), 0.15, 0.003, MEDIUM, n=36)
+    for i in range(6):
+        a = i * math.pi / 3
+        fw.cylinder(1, (0.095 * math.cos(a), 0.0008, 0.095 * math.sin(a)), 0.026, 0.0014, BLACK, n=12)
+    fw.cylinder(1, (0, 0.002, 0), 0.032, 0.006, DARK, n=12)
+    fw.box(-0.004, 0.004, 0.005, 0.0062, 0.0, 0.03, LIGHT)                    # a mark on the hub (shows the spin)
+    fw.box(-0.005, 0.005, 0.0016, 0.0022, 0.152, 0.183, BUTTON_RED)           # a red mark on the rim (shows the spin)
+    return c, p, [("Flywheel", fw, (0.0, WHEEL_FLY_Y, 0.0), (1, 1, 1), (0, 0, 0))] + extras_
+
+
 def models(ports_per_block):
     """ports_per_block: name -> [(pos, direction, kind)] (comes from gen_prefabs)."""
     P = lambda n: ports_per_block.get(n, [])
@@ -1611,6 +1876,8 @@ def models(ports_per_block):
     r["SC_TankSmallGreen"] = tank(GREEN_LINE); r["SC_TankSmallBlue"] = tank(BLUE_LINE)
     r["SC_SteeringWheel"] = steering_wheel(P("SC_SteeringWheel")); r["SC_Pedal"] = pedal(P("SC_Pedal"))
     r["SC_TurretSeat"] = turret(P("SC_TurretSeat"))
+    r["SC_PilotSeat"] = pilot_seat(P("SC_PilotSeat"))   # 0.32.0
+    r["SC_Gyroscope"] = gyroscope(P("SC_Gyroscope")); r["SC_ReactionWheel"] = reaction_wheel(P("SC_ReactionWheel"))   # 0.32.0
     r["SC_DriveShaft"] = axis_icon(); r["SC_Differential"] = differential(P("SC_Differential")); r["SC_ShaftReverser"] = reverser(P("SC_ShaftReverser"))
     r["SC_ShaftTransmitter"] = transmitter()   # 0.16.0
     r["SC_SingleCellBattery"] = cell(P("SC_SingleCellBattery")); r["SC_MiniElectricThruster"] = mini_thruster(); r["SC_LongRangeTransmitter"] = radio_()   # 0.18.0

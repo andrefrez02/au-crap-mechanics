@@ -441,21 +441,25 @@ namespace CrapMechanics
         internal static unsafe void ThrustAsOne(EntityManager em)
         {
             thrustGrouped.Clear();
-            if (!WeldFirst || !Rigid || !Multi.Authoritative(em)) return;
+            bool lockedOn = WeldFirst && Rigid;   // 0.31.41: the locked groups need these two; the moving vehicles (ThrustMovingPass) do not
+            if ((!lockedOn && !ThrustMoving) || !Multi.Authoritative(em)) return;
             if (!pfTried) { pfTried = true; try { tiPF = TypeManager.GetTypeIndex(Il2CppInterop.Runtime.Il2CppType.Of<SpaceshipPartForce>()); pfOk = true; } catch (Exception ex) { ModLog.Warn("thrust as one part: off (" + ex.Message + ")"); } }
             if (!pfOk || allJoints.Count == 0) return;
             try
             {
                 lockFrame = UnityEngine.Time.frameCount; lockNow = UnityEngine.Time.time;
+                // 0.31.41: the vehicles (parts linked by any intact mod joint) and which of them have a joint that moves; Locked() is asked once per joint
+                VehiclesForThrust();
                 // the same groups as WeldBeforeSolver (which clears and rebuilds wb itself)
                 wb.Clear(); wbIndex.Clear(); fits.Clear(); D3 origin = default; bool hasOrigin = false;
-                foreach (var j in allJoints.Values)
+                foreach (var (j, lk) in jointLocked)
                 {
-                    if (!Locked(j)) continue;
+                    if (!lk || !lockedOn) continue;
+                    if (ThrustMoving && movingVehicles.Contains(VFind(Ecs.K(j.partA)))) continue;   // 0.31.41: the whole vehicle goes as one (ThrustMovingPass)
                     int ia = Index(em, j.partA, ref origin, ref hasOrigin), ib = Index(em, j.partB, ref origin, ref hasOrigin);
                     if (ia < 0 || ib < 0) continue; int ra = Root(ia), rb = Root(ib); if (ra != rb) { var x = wb[ra]; x.root = rb; wb[ra] = x; }
                 }
-                if (wb.Count == 0) return;
+                if (wb.Count == 0) { if (ThrustMoving) ThrustMovingPass(em); return; }
                 members.Clear(); memberUsed = 0;   // 0.31.35: kept between ticks (it was a new dictionary and a new list per group, every tick)
                 for (int i = 0; i < wb.Count; i++)
                 {
@@ -530,6 +534,7 @@ namespace CrapMechanics
                     groups++;
                 }
                 if (groups > 0) { wThrustTicks++; wThrustGroups = System.Math.Max(wThrustGroups, groups); }
+                if (ThrustMoving) ThrustMovingPass(em);   // 0.31.41
             }
             catch (Exception ex) { if (weldWarnings++ < 3) ModLog.Warn("thrust as one part: " + ex.Message); }
             finally { wb.Clear(); wbIndex.Clear(); fits.Clear(); }
@@ -566,8 +571,9 @@ namespace CrapMechanics
                      + "; relative motion taken out before the solver: " + (wRel / wTicks).ToString("F4") + " m/s per tick on average, worst " + wRelPeak.ToString("F3") + " m/s"
                      + (wRelPart != 0 ? " (part " + Ecs.OfKey(wRelPart).Index + ")" : "")
                      + (wThrustTicks > 0 ? "; thrust as one part: " + wThrustGroups + " group(s), in " + wThrustTicks + " tick(s)" : "")
+                     + (wMoveTicks > 0 ? "; thrust as one vehicle (joints that move): " + wMoveGroups + " vehicle(s), in " + wMoveTicks + " tick(s)" : "")
                      + (wKeptReal > 0 ? "; in vacuum " + wKeptReal + " part(s) kept their real masses through the solver" : "") + (!DragAsOne ? "; welded_drag_as_one OFF" : wDragTicks > 0 ? "; drag as one part: the group slowed by " + (wDrag / wDragTicks * 100.0).ToString("F4") + "% per tick, no turning from it" : "");
-            wTicks = 0; wRel = 0; wRelPeak = 0; wRelPart = 0; wDrag = 0; wDragTicks = 0; wThrustTicks = 0; wThrustGroups = 0;
+            wTicks = 0; wRel = 0; wRelPeak = 0; wRelPart = 0; wDrag = 0; wDragTicks = 0; wThrustTicks = 0; wThrustGroups = 0; wMoveTicks = 0; wMoveGroups = 0;
             return s;
         }
     }

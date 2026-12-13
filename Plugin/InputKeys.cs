@@ -66,6 +66,20 @@ namespace CrapMechanics
             if (newOk) { try { if (mouse == null) mouse = Mouse.current; if (mouse != null) return mouse.scroll.ReadValue().y; } catch (Exception) { } }
             return 0f;
         }
+        /// <summary>0.32.0: the turret seat's and the pilot seat's left button output.</summary>
+        public static bool LeftButton()
+        {
+            Prepare();
+            if (newOk) { try { if (mouse == null) mouse = Mouse.current; if (mouse != null) return mouse.leftButton.isPressed; } catch (Exception) { } }
+            return WindowOnTop() && (GetAsyncKeyState(0x01) & 0x8000) != 0;
+        }
+        /// <summary>0.32.0: the pilot seat's "centre" button.</summary>
+        public static bool MiddleButton()
+        {
+            Prepare();
+            if (newOk) { try { if (mouse == null) mouse = Mouse.current; if (mouse != null) return mouse.middleButton.isPressed; } catch (Exception) { } }
+            return WindowOnTop() && (GetAsyncKeyState(0x04) & 0x8000) != 0;
+        }
         public static bool RightButton()
         {
             Prepare();

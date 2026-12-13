@@ -52,6 +52,7 @@ namespace CrapMechanics
         // 0.28.0 multiplayer (ModNet.cs): localAim = the mouse of THIS machine aims it; remote* = the aim a player seated on another machine sent;
         // on a client: cNbr/cRn0 = a block on a plate and its garage rotation relative to the turret, to draw the seat from the server's poses
         public bool localAim, remoteSeated, sentSeated, lbActive; public float remoteYaw, remotePitch, lbYaw, lbPitch;
+        public byte clicks = 255; public float tClicks; public bool clicksLogged;   // 0.32.0: the mouse buttons last written to the two outputs (255 = not yet)
         public Entity cNbr; public quaternion cRn0 = quaternion.identity; public float tCNbr; public bool cPlates, cLogged;
         // 0.31.26 (p2_torre N1): on a client, the layout the server sent (ModNet TTopo): this block's SCGuid, the version of the record the
         // movs (drawing only: no joint, no inertia) were built from, and the retry clock while a piece's block isn't found yet
@@ -266,6 +267,7 @@ namespace CrapMechanics
                         case 3: if (t.tState >= 0f) { t.state = 0; } break;
                         case 5: TurretWhole(em, t); break;   // 0.26.8
                     }
+                    TurretClicks(em, t, dt);   // 0.32.0
                 }
                 catch (Exception ex) { if (t.warnings++ < 5) ModLog.Warn(t.name + " " + t.block.Index + ": " + ex.Message); }
             }
@@ -285,6 +287,30 @@ namespace CrapMechanics
             if (seated != null && !Phone.IsOpen && InputKeys.Pressed(TurretCursorKey)) ReleaseCursor(!FreeCursor);   // remote control: not while the phone screen owns the cursor
             AdjustStep(em);   // 0.12.6: adjust mode (Num/) and invisible seat (version A)
         }
+        /// <summary>0.32.0 (Andre: "two outputs on the front of the turret seat for the two mouse buttons"): ports 16 / 17 (after the 16
+        /// pass-through ones) = 1 while the left / right button is held by whoever sits here aiming (this machine's mouse with the cursor hidden,
+        /// or the buttons a player seated on another machine sends with the aim), 0 otherwise. Written when it changes and every 0.5 s.
+        /// An older bundle (16 ports) has no outputs: nothing is written.</summary>
+        internal static byte LocalButtons()
+        {
+            if (FreeCursor || Phone.IsOpen || !CursorLocked()) return 0;
+            return (byte)((InputKeys.LeftButton() ? 1 : 0) | (InputKeys.RightButton() ? 2 : 0));
+        }
+        static void TurretClicks(EntityManager em, Turret t, float dt)
+        {
+            byte b = t.localAim ? LocalButtons() : t.remoteSeated ? ModNet.RemoteButtons(em, t.block) : (byte)0;
+            t.tClicks += dt;
+            if (b == t.clicks && t.tClicks < 0.5f) return;
+            var ps = Ecs.Ports(em, t.block); if (ps == null || ps.Length < 18) return;
+            for (int i = 0; i < 2; i++)
+            {
+                var p = ps[16 + i];
+                if (!Ecs.Port(em, p, out var kind, out _, out _) || kind != Ecs.PortOutput) return;
+                Ecs.WritePort(em, p, (b & (1 << i)) != 0 ? 1f : 0f);
+            }
+            if (b != 0 && t.clicks == 0 && !t.clicksLogged) { t.clicksLogged = true; ModLog.Info(t.name + " " + t.block.Index + ": first mouse click on its outputs (" + ((b & 1) != 0 ? "left" : "right") + ")"); }
+            t.clicks = b; t.tClicks = 0f;
+        }
         static string TurretName(Turret t) => t.state == 0 ? "waiting for launch" : t.state == 1 ? "separating" : t.state == 2 ? "active" : t.state == 5 ? "WHOLE until you aim" : "WELDED";
 
         static void ReleaseCursor(bool free)
@@ -292,7 +318,7 @@ namespace CrapMechanics
             FreeCursor = free;
             try { if (free) { Cursor.lockState = CursorLockMode.Confined; Cursor.visible = true; } else { Cursor.lockState = CursorLockMode.Locked; Cursor.visible = false; } }
             catch (Exception ex) { ModLog.Warn("turret: cursor: " + ex.Message); }
-            ModLog.Info("turret seat: cursor " + (free ? "FREE (aim paused)" : "hidden (aiming)"));
+            ModLog.Info((SeatedPilot != null && SeatedTurret == null ? "pilot seat" : "turret seat") + ": cursor " + (free ? "FREE (mouse paused)" : "hidden (the mouse drives it)"));
         }
 
         // ---- state 0: launched -> breaks the joints of the PLATES (everything but the base) so whatever is glued to them becomes another part (or parts)

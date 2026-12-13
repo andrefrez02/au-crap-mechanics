@@ -8,7 +8,7 @@ using Unity.Transforms;
 
 namespace CrapMechanics
 {
-    internal enum Kind { Piston, Bearing, Motor, Recoupler, Beacon, Levers, TurretSeat, Transmission, Radio, End, Seal, Remote }   // remote control (delivery 1): Remote = Remote Computer (stroke 0) / Phone Dock (stroke 1)   // 0.20.0: End = Piston End (only marks the end of the stroke)
+    internal enum Kind { Piston, Bearing, Motor, Recoupler, Beacon, Levers, TurretSeat, Transmission, Radio, End, Seal, Remote, Pilot, Gyro }   // 0.32.0: Pilot = Pilot Seat; Gyro = Gyroscope (stroke 0) / Reaction Wheel (stroke 1)   // remote control (delivery 1): Remote = Remote Computer (stroke 0) / Phone Dock (stroke 1)   // 0.20.0: End = Piston End (only marks the end of the stroke)
 
     /// <summary>A piston or bearing inside a launched ship, and the physics joint it keeps.</summary>
     internal partial class Joint
@@ -49,6 +49,7 @@ namespace CrapMechanics
         public int mode = -1;     // bearing: 0 free, 1 motor, 2 servo
         public bool spin; public bool spinRefOk; public float spinRef, spinTarget; public int spinLog;   // 0.19.14: Gyro Bearing (leveller) — the servo's target comes from gravity
         public Entity knob; public float tKnob = 9f; public int knobHint = int.MinValue; public float servoDegrees = float.NaN, strokeFraction = 1f;   // 0.19.2: knob on the block
+        public Entity knobMin; public int knobMinHint = int.MinValue; public float servoMinDegrees = float.NaN;   // 0.32.0: the bearing's MIN knob (NaN = none: symmetric)
         public Entity swAng; public float tSwAng = 9f; public float lastOutput = float.NaN; public bool swLog;   // 0.23.0: switch + angle output
         public bool didWarnNet;   // 0.24.0-mp: already logged that this part belongs to the server
         public bool letGo;       // 0.26.10: the upper piece was let go (Create refused to weld far away): doesn't separate again until the garage / time rewind
@@ -109,7 +110,8 @@ namespace CrapMechanics
             // 0.31.28: Rubber Seal (passive: RubberSeal.cs keeps the lip's contacts off in flight)
             ("SC_RubberSeal4", Kind.Seal, 0f), ("SC_RubberSeal2", Kind.Seal, 0f), ("SC_RubberSeal1", Kind.Seal, 0f), ("SC_RubberSealCorner", Kind.Seal, 0f),   // seal redo: pipe sizes
             ("SC_MiniRubberSeal4", Kind.Seal, 0f), ("SC_MiniRubberSeal2", Kind.Seal, 0f), ("SC_MiniRubberSeal1", Kind.Seal, 0f), ("SC_MiniRubberSealCorner", Kind.Seal, 0f),
-            ("SC_RemoteComputer", Kind.Remote, 0f), ("SC_PhoneDock", Kind.Remote, 1f) };   // remote control, delivery 1 (RemoteComputer.cs / Phone.cs)   // (MicroFrame sizes)   // 0.22.4: Piston End as a plate (normal/mini, fit both pistons)   // 0.19.0: mini solar panel (game only)   // 0.15.0 / 0.16.0 / 0.18.0 (battery and mini thruster: game only)
+            ("SC_RemoteComputer", Kind.Remote, 0f), ("SC_PhoneDock", Kind.Remote, 1f),
+            ("SC_PilotSeat", Kind.Pilot, 0f), ("SC_Gyroscope", Kind.Gyro, 0f), ("SC_ReactionWheel", Kind.Gyro, 1f) };   // 0.32.0 (PilotSeat.cs, GyroSensor.cs, ReactionWheel.cs)   // remote control, delivery 1 (RemoteComputer.cs / Phone.cs)   // (MicroFrame sizes)   // 0.22.4: Piston End as a plate (normal/mini, fit both pistons)   // 0.19.0: mini solar panel (game only)   // 0.15.0 / 0.16.0 / 0.18.0 (battery and mini thruster: game only)
         /// <summary>0.12.15: is the name (with or without " M") a block of this mod?</summary>
         public static bool IsModBlock(string name)
         {
@@ -270,7 +272,8 @@ namespace CrapMechanics
             if (tDiscover >= 0.5f) { tDiscover = 0f; T("discover..."); Discover(em); T("discover done"); }
             // 0.20.0 (Andre: "lower it to .1"): garage knobs every 0.1 s (it was together with Discover, 0.5 s); + garage step (piston + Piston End, H guide)
             T("pistons with end done"); tKnobs += dt;
-            if (tKnobs >= 0.1f) { tKnobs = 0f; T("knobs (garage)..."); try { Knobs.GarageStep(em); } catch (Exception ex) { WarnLimited("knobs (garage): " + ex.Message); } }   // 0.19.15
+            bool knobNow = false; try { knobNow = Knobs.FocusStep(em); } catch (Exception ex) { WarnLimited("knobs (pointer): " + ex.Message); }   // 0.32.1: instant tooltips
+            if (tKnobs >= 0.1f || knobNow) { tKnobs = 0f; T("knobs (garage)..."); try { Knobs.GarageStep(em); } catch (Exception ex) { WarnLimited("knobs (garage): " + ex.Message); } }   // 0.19.15
             T("knobs (garage) done"); try { Garage.Step(em, dt); } catch (Exception ex) { WarnLimited("garage: " + ex.Message); }
             try { ThrustBalance.Step(em, dt); } catch (Exception ex) { WarnLimited("thrust balance: " + ex.Message); }   // 0.31.9
             T("garage pass done"); Knobs.Store(dt);
@@ -349,6 +352,7 @@ namespace CrapMechanics
             try { Signal.Step(em, dt); } catch (Exception ex) { WarnLimited("signal: " + ex.Message); }   // 0.24.0: transmitter stuck without signal
             Levers.Step(em, dt); T("levers");
             TurretsStep(em, dt); T("turrets");
+            PilotStep(em, dt); GyroStep(em, dt); WheelsVisual(em, dt); T("pilot seat / gyroscope");   // 0.32.0; 0.32.1: + the flywheels' drawing
         }
 
         // PhysicsStep.SolverIterationCount (+20): the game uses 8 (Core._solverIterations, set in its constructor [recon_managed/Core__g3_core_04.cs:398;
@@ -499,7 +503,7 @@ namespace CrapMechanics
             foreach (var (e, _) in Ecs.Launched(em, true).mod)
             {
                 long key = Ecs.K(e);
-                if (allJoints.ContainsKey(key) || motors.ContainsKey(key) || Couplers.Has(key) || Levers.Has(key) || HasTurret(key) || Radio.Has(key) || RemoteComputer.Has(key) || ignored.Contains(key)) continue;   // 0.12.3: HasTurret (the turret was recreated on every scan: the aim went back to the start)
+                if (allJoints.ContainsKey(key) || motors.ContainsKey(key) || Couplers.Has(key) || Levers.Has(key) || HasTurret(key) || Radio.Has(key) || RemoteComputer.Has(key) || HasExtra(key) || ignored.Contains(key)) continue;   // 0.12.3: HasTurret (the turret was recreated on every scan: the aim went back to the start)
                 ulong h = Ecs.Prefab(em, e);
                 if (!byHash.TryGetValue(h, out var i)) { ignored.Add(key); continue; }
                 bool mir = hashMirror.Contains(h); string nameP = PREFABS[i].name + (mir ? " M" : "");
@@ -507,6 +511,8 @@ namespace CrapMechanics
                 if (PREFABS[i].kind == Kind.Transmission || PREFABS[i].kind == Kind.End || PREFABS[i].kind == Kind.Seal) { ignored.Add(key); continue; }   // 0.15.0: only read by MapAxes; 0.20.0: the Piston End is only searched for by the piston
                 if (PREFABS[i].kind == Kind.Radio) { Radio.Track(e); continue; }   // 0.18.0
                 if (PREFABS[i].kind == Kind.Remote) { RemoteComputer.Track(e, PREFABS[i].stroke == 1f); continue; }   // remote control (delivery 1)
+                if (PREFABS[i].kind == Kind.Pilot) { PilotTrack(e); continue; }   // 0.32.0
+                if (PREFABS[i].kind == Kind.Gyro) { if (PREFABS[i].stroke == 1f) WheelTrack(e); else GyroTrack(e); continue; }   // 0.32.0
                 if (PREFABS[i].kind == Kind.Recoupler) { Couplers.NewRecoupler(e); continue; }
                 if (PREFABS[i].kind == Kind.Beacon) { Couplers.NewBeacon(e); continue; }
                 if (PREFABS[i].kind == Kind.Levers) { Levers.Track(e, PREFABS[i].name); continue; }
@@ -1716,7 +1722,7 @@ namespace CrapMechanics
             }
             else if (servo)
             {
-                mode = 2; impulse = ServoImpulse * j.scale * j.scale; target = System.Math.Max(-1f, System.Math.Min(1f, valServo)) * (float.IsNaN(j.servoDegrees) ? ServoDegrees : j.servoDegrees) * (float)(System.Math.PI / 180.0) * (j.mirror ? -1f : 1f);   // 0.19.2: the block's knob rules; without a knob = config
+                mode = 2; impulse = ServoImpulse * j.scale * j.scale; target = ServoAngleOfSignal(j, valServo);   // 0.19.2: the block's knob rules; without a knob = config; 0.32.0: MAX knob for +, MIN knob for -
                 if (j.spin) target = GyroTarget(em, j, target, dt);   // 0.19.14: leveller — the signal is only an offset on top of the gravity target
                 if (DetailedLog && System.Math.Abs(valServo - j.signalLogged) >= 0.05f) { j.signalLogged = valServo; ModLog.Info(j.name + " " + j.block.Index + ": servo signal=" + valServo.ToString("F2")); }
             }
@@ -1819,16 +1825,32 @@ namespace CrapMechanics
                 bool degrees = Knobs.SwitchOn(em, j.swAng);
                 float target = ServoInvert ? th : -th;   // the servo takes the measured angle to -target: undo it to get back to the input's scale
                 if (degrees) v = target * 57.29578f;
-                else
-                {
-                    float g = (float.IsNaN(j.servoDegrees) ? ServoDegrees : j.servoDegrees) * (float)(System.Math.PI / 180.0) * (j.mirror ? -1f : 1f);
-                    v = System.Math.Abs(g) < 1e-4f ? 0f : target / g;
-                    v = System.Math.Max(-1f, System.Math.Min(1f, v));
-                }
+                else v = ServoSignalOfAngle(j, target);   // 0.32.0: each side over its own knob
                 if (!j.swLog) { j.swLog = true; ModLog.Info(j.name + " " + j.block.Index + ": angle output in " + (degrees ? "degrees" : "-1..1 (knob range)") + (Ecs.IsNull(j.swAng) ? " (no switch on this block: old prefab)" : "")); }
             }
             if (!float.IsNaN(j.lastOutput) && System.Math.Abs(v - j.lastOutput) < 1e-4f) return;
             j.lastOutput = v; Ecs.WritePort(em, output, v);
+        }
+
+        /// <summary>0.32.0 (a player, via Andre: "the maximum and minimum angle of the bearing separately"): servo signal (-1..1) -> target
+        /// angle (rad, in ServoStep's sign, mirror included). +1 goes to the MAX knob's angle, -1 to minus the MIN knob's angle; no MIN knob
+        /// (old bundle) = the MAX one on both sides, as up to 0.31.41.</summary>
+        static float ServoAngleOfSignal(Joint j, float signal)
+        {
+            float s = System.Math.Max(-1f, System.Math.Min(1f, signal));
+            float max = float.IsNaN(j.servoDegrees) ? ServoDegrees : j.servoDegrees;
+            float min = float.IsNaN(j.servoMinDegrees) ? max : j.servoMinDegrees;
+            return s * (s >= 0f ? max : min) * (float)(System.Math.PI / 180.0) * (j.mirror ? -1f : 1f);
+        }
+        /// <summary>0.32.0: the inverse, for the angle output in -1..1: each side over its own knob (0 on a side whose knob is at 0 degrees).</summary>
+        static float ServoSignalOfAngle(Joint j, float angle)
+        {
+            float a = angle * (j.mirror ? -1f : 1f) * 57.29578f;
+            float max = float.IsNaN(j.servoDegrees) ? ServoDegrees : j.servoDegrees;
+            float min = float.IsNaN(j.servoMinDegrees) ? max : j.servoMinDegrees;
+            float g = a >= 0f ? max : min;
+            float v = System.Math.Abs(g) < 1e-3f ? 0f : a / g;
+            return System.Math.Max(-1f, System.Math.Min(1f, v));
         }
 
         /// <summary>Angle (rad, -pi..pi) of the bearing's upper side around the axis, relative to the lower side: perpendicular
@@ -2839,6 +2861,7 @@ namespace CrapMechanics
             try { ForgetWeldFirst(); } catch (Exception) { }   // 0.31.23
             try { Multi.Forget(); ModNet.Forget(); } catch (Exception) { }   // 0.28.0
             try { ForgetTurrets(); } catch (Exception) { }
+            try { ForgetExtras(); } catch (Exception) { }   // 0.32.0
             try { Thrusters.Forget(); } catch (Exception) { }   // 0.30.0
             try { BlackBox.Forget(); } catch (Exception) { }   // 0.31.1
             try { Hotbar.Forget(); RemoteComputer.Forget(); Phone.Forget(); } catch (Exception) { }   // remote control (delivery 1; delivery 2: the hotbar first, every carried phone is back on its dock)

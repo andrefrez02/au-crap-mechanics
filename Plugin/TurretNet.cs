@@ -22,7 +22,7 @@ namespace CrapMechanics
                 if (!t.sentSeated) { t.sentSeated = true; ModLog.Info(t.name + " " + t.block.Index + ": seated on a client — the aim goes to the server, which turns the turret"); }
                 if (!FreeCursor && CursorLocked()) MouseInto(ref t.yaw, ref t.pitch);
                 LimitAim(t);
-                ModNet.SendAim(em, t.block, t.yaw, t.pitch, true);
+                ModNet.SendAim(em, t.block, t.yaw, t.pitch, true, LocalButtons());   // 0.32.0: + the mouse buttons
             }
             else if (t.sentSeated) { t.sentSeated = false; ModNet.SendAim(em, t.block, t.yaw, t.pitch, false); }
             ClientDrawing(em, t, dt);
@@ -37,7 +37,7 @@ namespace CrapMechanics
                 if (!t.lbActive) { t.lbActive = true; t.lbYaw = t.yaw; t.lbPitch = t.pitch; }
                 if (!FreeCursor && CursorLocked()) MouseInto(ref t.lbYaw, ref t.lbPitch);
                 LimitAim(t, ref t.lbYaw, ref t.lbPitch);
-                ModNet.SendAim(em, t.block, t.lbYaw, t.lbPitch, true);
+                ModNet.SendAim(em, t.block, t.lbYaw, t.lbPitch, true, LocalButtons());
             }
             else if (t.lbActive) { t.lbActive = false; ModNet.SendAim(em, t.block, t.lbYaw, t.lbPitch, false); }
         }

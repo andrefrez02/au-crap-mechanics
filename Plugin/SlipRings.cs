@@ -33,15 +33,16 @@ namespace CrapMechanics
         public static bool SelfRing(string name) => name != null && name.StartsWith("SC_BearingRing");
         /// <summary>0.23.0: ports AFTER the pass-through ones in the prefab's list (the bearings' angle output; it was put last so as not to
         /// change the index of the pass-through ones in 0.22.x blueprints).</summary>
-        public static int NOutputs(string name) => name != null && (name.StartsWith("SC_Bearing") || name.StartsWith("SC_GyroBearing") || name.StartsWith("SC_MiniBearing") || name.StartsWith("SC_MiniGyroBearing")) ? 1 : 0;
+        public static int NOutputs(string name) => name != null && (name.StartsWith("SC_Bearing") || name.StartsWith("SC_GyroBearing") || name.StartsWith("SC_MiniBearing") || name.StartsWith("SC_MiniGyroBearing")) ? 1
+                                                 : name != null && name.StartsWith("SC_TurretSeat") ? 2 : 0;   // 0.32.0: the turret seat's two mouse button outputs
         /// <summary>0.23.1: range [begin, begin+n) of the pass-through ports in the prefab's list. The angle output (0.23.0) is the last one in the
         /// list, so the range is no longer "the last n"; the old prefab (0.22.x, without the output) is recognised by the type of the last port.</summary>
         public static bool Range(EntityManager em, Entity[] ps, string name, out int begin, out int n)
         {
             begin = 0; n = NPassThrough(name);
             if (n == 0 || ps == null || ps.Length < n) return false;
-            int ns = 0;
-            if (NOutputs(name) > 0 && ps.Length > n && Ecs.Port(em, ps[ps.Length - 1], out var tf, out _, out _) && tf == Ecs.PortOutput) ns = 1;
+            int ns = 0;   // 0.32.0: up to NOutputs trailing outputs (an older prefab has fewer, or none)
+            while (ns < NOutputs(name) && ps.Length > n + ns && Ecs.Port(em, ps[ps.Length - 1 - ns], out var tf, out _, out _) && tf == Ecs.PortOutput) ns++;
             begin = ps.Length - n - ns;
             return begin >= 0;
         }
@@ -390,7 +391,7 @@ namespace CrapMechanics
                 }
                 lat = new Entity[4]; Array.Copy(ps, b0, lat, 0, 4); pa = new Entity[4]; Array.Copy(ps, b0 + 4, pa, 0, 4);
             }
-            else if (name != null && name.StartsWith("SC_TurretSeat")) { if (ps.Length < 16) { ModLog.Warn(name + " " + jointBlock.Index + ": the prefab has " + ps.Length + " port(s), expected 16 — rebuild the bundle in the Modkit"); return; } lat = new Entity[4]; Array.Copy(ps, ps.Length - 16 + portSet * 4, lat, 0, 4); }
+            else if (name != null && name.StartsWith("SC_TurretSeat")) { if (!Range(em, ps, name, out int tb, out _)) { ModLog.Warn(name + " " + jointBlock.Index + ": the prefab has " + ps.Length + " port(s), expected 16 — rebuild the bundle in the Modkit"); return; } lat = new Entity[4]; Array.Copy(ps, tb + portSet * 4, lat, 0, 4); }   // 0.32.0: the 16 before the 2 mouse outputs
             else { if (!Range(em, ps, name, out int begin, out n)) { ModLog.Warn(name + " " + jointBlock.Index + ": the prefab has " + ps.Length + " port(s), expected at least " + NPassThrough(name) + " — rebuild the bundle in the Modkit"); return; } lat = new Entity[n]; Array.Copy(ps, begin, lat, 0, n); }
             int m = Math.Min(lat.Length, pa.Length);
             l = new Link { key = key, jointBlock = jointBlock, ring = ring, portSet = portSet, alive = true, self = self,
@@ -1433,7 +1434,8 @@ namespace CrapMechanics
                     if (Ecs.IsNull(pick[c])) continue;
                     var pa = Ecs.Ports(em, pick[c]); if (!Range(em, pa, nameOf[c], out int i1, out int n1)) continue;
                     usedSet.Add(Ecs.K(pick[c]));
-                    int i0 = ps.Length - 16 + c * 4; int m = Math.Min(4, n1);
+                    if (!Range(em, ps, s.name, out int tb0, out _)) continue;
+                    int i0 = tb0 + c * 4; int m = Math.Min(4, n1);   // 0.32.0: the 16 before the 2 mouse outputs
                     for (int i = 0; i < m; i++) { long kj = Ecs.K(ps[i0 + i]), ka = Ecs.K(pa[i1 + i]); portPair[kj] = ka; portPair[ka] = kj; }
                     said.Add(PLATES[c] + " plate -> ring " + pick[c].Index);
                 }

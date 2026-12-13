@@ -263,7 +263,7 @@ PORT_COLOR = {0: (235, 200, 20), 1: (40, 120, 230), 2: (220, 50, 40), 3: (140, 1
 
 
 VIEW_FRONT_Z = np.array([1.0, 0.85, 1.15]); VIEW_FRONT_Z /= np.linalg.norm(VIEW_FRONT_Z)   # parts with the front at +Z (tanks)
-VIEW_PER_BLOCK = {"SC_TankSmallGreen": VIEW_FRONT_Z, "SC_TankSmallBlue": VIEW_FRONT_Z, "SC_TurretSeat": VIEW_FRONT_Z}
+VIEW_PER_BLOCK = {"SC_TankSmallGreen": VIEW_FRONT_Z, "SC_TankSmallBlue": VIEW_FRONT_Z, "SC_TurretSeat": VIEW_FRONT_Z, "SC_PilotSeat": VIEW_FRONT_Z, "SC_Gyroscope": VIEW_FRONT_Z, "SC_ReactionWheel": VIEW_FRONT_Z}
 
 
 def icon(body, paint_, ports, size_=256, ss=4, plugs_=None, VIEW=VIEW):
@@ -330,6 +330,7 @@ GAME_MESHES = {
     "8565a050479c9ad42a7d67a5126c6e93": "Seat Upper Paintable", "e66b1270eeda9a344b46fb53c6756302": "Tank Meter Arm",
     "408c91da95af2734fa0f382e37d5736c": "Tank Meter With Port Arm", "6c584c3034400a340ae1e257beb53569": "Tank Meter With Port Body",
     "7499b1d91b8544a4699364cd37ad2957": "Valve",
+    "84e3cb2c6d59169488cbc04ddb8fd4fa": "Knob A",   # 0.32.6: the game's knob (Gyro-Line, Radar) on the Gyroscope
     "3a17f26f6c26b8446b3b3a0e51cdcd7f": "Port Plasma", "55c4d8170d158c149a9d1c46d03aea9a": "Port Unset",   # 0.15.0
     # 0.16.0: Shaft Transmitter = copy of the game's SC_WirelessTransmitter (meshes relinked at runtime; the Body Paintable in the collider too)
     "6ae3c4a33e20464449e77878864deb30": "Wireless Transmitter Body", "342554b462ef80d4ba88174d2bce0060": "Wireless Transmitter Body Paintable",

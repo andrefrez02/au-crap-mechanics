@@ -39,10 +39,10 @@ namespace CrapMechanics
         static float tPeers = 9f; static Il2CppStructArray<IntPtr> inbox;
         static string myPlugins;
 
-        public struct Aim { public float yaw, pitch, time; public bool seated; public uint seq; public ulong from; }
+        public struct Aim { public float yaw, pitch, time; public bool seated; public uint seq; public ulong from; public byte buttons; }   // 0.32.0: + mouse buttons (bit 0 left, bit 1 right)
         static readonly Dictionary<string, Aim> aims = new Dictionary<string, Aim>();   // turret block SCGuid (hex) -> last aim from a remote seat
         static readonly HashSet<string> aimLogged = new HashSet<string>();
-        static uint seqOut; static float tAimOut; static string aimGuidOut; static bool seatedOut;
+        static uint seqOut; static float tAimOut; static string aimGuidOut; static bool seatedOut; static byte buttonsOut;
 
         // 0.31.26 (p2_torre N1): the joint layout the server sends. mode of a turret seat: 0 nothing turns (waiting / separating / welded),
         // 1 pieces on the plates (one per part), 2 WHOLE until aimed, 3 the whole ship turns, 4 active with nothing on the plates
@@ -155,17 +155,20 @@ namespace CrapMechanics
 
         /// <summary>Client side (or loopback): the aim of the turret seat this player sits in. Called every frame while seated (rate-limited
         /// here: 30/s while it moves, 4/s while still) and once with seated = false when the player stands up.</summary>
-        public static void SendAim(EntityManager em, Entity turretBlock, float yaw, float pitch, bool seated)
+        /// 0.32.0: + the mouse buttons (bit 0 left, bit 1 right) as ONE byte after the sequence number: an older peer reads up to the sequence
+        /// and ignores the rest, so the message stays the same for it.
+        public static void SendAim(EntityManager em, Entity turretBlock, float yaw, float pitch, bool seated, byte buttons = 0)
         {
             string guid = Ecs.Guid(em, turretBlock); if (guid.Length != 32) return;
             float now = UnityEngine.Time.unscaledTime;
-            bool changed = seated != seatedOut || guid != aimGuidOut;
+            if (!seated) buttons = 0;
+            bool changed = seated != seatedOut || guid != aimGuidOut || buttons != buttonsOut;
             if (!changed && now - tAimOut < (seated ? 1f / 30f : 1e9f)) return;
             if (!changed && seated && now - tAimOut < 0.25f && Same(yaw, pitch)) return;
-            tAimOut = now; aimGuidOut = guid; seatedOut = seated; lastYaw = yaw; lastPitch = pitch;
+            tAimOut = now; aimGuidOut = guid; seatedOut = seated; buttonsOut = buttons; lastYaw = yaw; lastPitch = pitch;
             var w = new Writer(Header(TAim, 64), 4);
             for (int i = 0; i < 16; i++) w.Byte(Convert.ToByte(guid.Substring(i * 2, 2), 16));
-            w.F(yaw); w.F(pitch); w.Byte((byte)(seated ? 1 : 0)); w.U(++seqOut);
+            w.F(yaw); w.F(pitch); w.Byte((byte)(seated ? 1 : 0)); w.U(++seqOut); w.Byte(buttons);
             if (Loopback && !Multi.Networked(em)) { Handle(em, meOk ? me : 1UL, w.b, w.n); return; }
             foreach (var p in peers.Values) Send(p.id, w.b, w.n, seated ? SendFast : SendReliable);
             if (Log) ModLog.Info("net: AIM -> " + peers.Count + " peer(s): " + guid.Substring(0, 8) + " yaw " + yaw.ToString("F1") + " pitch " + pitch.ToString("F1") + (seated ? "" : " (stood up)"));
@@ -182,6 +185,15 @@ namespace CrapMechanics
             if (!aims.TryGetValue(guid, out var a)) return false;
             if (!a.seated || UnityEngine.Time.unscaledTime - a.time > 1f) return false;
             yaw = a.yaw; pitch = a.pitch; return true;
+        }
+
+        /// <summary>0.32.0, server side: the mouse buttons of the player seated in this turret / pilot seat on another machine (bit 0 left, bit 1 right).</summary>
+        public static byte RemoteButtons(EntityManager em, Entity seatBlock)
+        {
+            if (aims.Count == 0) return 0;
+            string guid = Ecs.Guid(em, seatBlock);
+            if (!aims.TryGetValue(guid, out var a) || !a.seated || UnityEngine.Time.unscaledTime - a.time > 1f) return 0;
+            return a.buttons;
         }
 
         // ---------------------------------------------------------------- 0.31.26 (p2_torre N1): joint layout, server -> clients
@@ -308,9 +320,10 @@ namespace CrapMechanics
             {
                 var sb = new StringBuilder(32); for (int i = 0; i < 16; i++) sb.Append(r.Byte().ToString("x2"));
                 string guid = sb.ToString(); float yaw = r.F(), pitch = r.F(); bool seated = r.Byte() == 1; uint seq = r.U();
+                byte buttons = r.Left > 0 ? r.Byte() : (byte)0;   // 0.32.0: an older peer sends no buttons
                 if (!Multi.Authoritative(em)) return;   // only the server moves turrets
                 if (aims.TryGetValue(guid, out var old) && old.from == from && seq <= old.seq && seq + 1000 > old.seq) return;   // late/duplicate
-                aims[guid] = new Aim { yaw = yaw, pitch = pitch, seated = seated, seq = seq, from = from, time = UnityEngine.Time.unscaledTime };
+                aims[guid] = new Aim { yaw = yaw, pitch = pitch, seated = seated, seq = seq, from = from, time = UnityEngine.Time.unscaledTime, buttons = buttons };
                 if (aimLogged.Add(guid + from)) ModLog.Info("multiplayer: turret seat " + guid.Substring(0, 8) + "… is aimed by player " + Name(from) + (Loopback && !Multi.Networked(em) ? " (test_loopback: the local aim goes through the network path)" : ""));
                 if (!seated) { aimLogged.Remove(guid + from); ModLog.Info("multiplayer: player " + Name(from) + " left turret seat " + guid.Substring(0, 8) + "…"); }
                 if (Log) ModLog.Info("net: AIM <- " + from + ": " + guid.Substring(0, 8) + " yaw " + yaw.ToString("F1") + " pitch " + pitch.ToString("F1") + " #" + seq);
@@ -359,6 +372,7 @@ namespace CrapMechanics
             readonly byte[] b; readonly int len; int n;
             public Reader(byte[] buf, int length, int start) { b = buf; len = length; n = start; }
             void Need(int k) { if (n + k > len) throw new InvalidOperationException("message too short"); }
+            public int Left => len - n;   // 0.32.0
             public byte Byte() { Need(1); return b[n++]; }
             public uint U() { Need(4); var v = BitConverter.ToUInt32(b, n); n += 4; return v; }
             public float F() { Need(4); var v = BitConverter.ToSingle(b, n); n += 4; return v; }

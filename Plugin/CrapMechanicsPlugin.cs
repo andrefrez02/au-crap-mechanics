@@ -30,6 +30,8 @@ namespace CrapMechanics
         public static ConfigEntry<bool> DebugToolsCfg; public static ConfigEntry<float> SealSolidCfg;   // 0.31.30
         public static ConfigEntry<bool> SoundSealCfg, SoundWatchCfg;   // 0.31.30 sound (SoundSeal.cs)
         public static ConfigEntry<bool> WeldFirstCfg, DragAsOneCfg;   // 0.31.23 / 0.31.24
+        public static ConfigEntry<bool> ThrustMovingCfg, MassmeterWholeCfg;   // 0.31.41
+        public static ConfigEntry<bool> PilotMouseButtonsCfg; public static ConfigEntry<float> PilotSmoothingCfg, GyroPowerCfg, WheelTorqueCfg, WheelCapacityCfg, WheelPowerCfg;   // 0.32.0
         public static ConfigEntry<bool> ContactScalingCfg;   // 0.31.26 (U1)
         public static ConfigEntry<bool> ZeroDivideCfg;   // 0.31.38
         public static ConfigEntry<bool> ThrustBalanceCfg; // 0.31.9
@@ -167,6 +169,21 @@ namespace CrapMechanics
             IterationsAlways = C.Bind("Physics", "solver_iterations_rigid", false, "Also raise the solver iterations (solver_iterations) while only welds, locked or free bearings are active. Stiffer joint chains (a car axle hanging on a steering bearing and mini pistons), but the whole world's physics costs more CPU. Once raised it stays until the game restarts");   // 0.26.12
             WeldFirstCfg = C.Bind("Physics", "weld_before_solver", true, "With rigid_joints: the parts held by a piston that is not moving or a servo bearing that is not turning go into the physics solver as ONE body, the way the same ship would if those pieces were welded on. Two things happen every physics tick: (1) while the game applies thrust and drag, every part has its real mass and real centre of mass (the heavier masses the mod gives light pieces so the welds hold exist only while the solver runs); (2) right before the solver, the welded parts are put on the single rigid motion that carries exactly the push and the spin they already have, so nothing is added or removed. Made for the ship with a gate on pistons/bearings that leans under thrust and in the air while the same ship with a welded wall does not. Off = as up to 0.31.22 (the solver's masses stay in all the time)");   // 0.31.23
             DragAsOneCfg = C.Bind("Physics", "welded_drag_as_one", true, "Needs weld_before_solver. The game's drag never turns a part: each part gets one braking number and its speed and spin are both scaled by it, and the number comes from that part's own shape only. A ship in one piece just slows down; the same ship with a gate on pistons/bearings has each gate piece braked on its own, far from the ship's centre, and that turns the ship in the air. On = a welded group is braked as one part: the total braking the game applied stays the same, the turning it caused is removed. Off = each part keeps its own drag, as up to 0.31.23");   // 0.31.24
+            ThrustMovingCfg = C.Bind("Physics", "thrust_moving_as_one", true, "A ship with the mod's joints is several physics parts and the game's thrust rule runs per part: the angular stabilisation and the linear gimbal of a thruster use the mass and inertia of the piece it sits on. An engine on a small gimbal/rotor piece then freezes its own piece every tick (fighting the bearing) and turns its own velocity freely, while the hull turns as if it were lighter. On = for a vehicle with a joint that moves, the thrusters keep their plain push on their own piece and the stabilising part of the rule runs once for the whole vehicle (its total mass and inertia; the hull's spin is the one held), the way the same ship built in one piece would fly. Locked joints keep weld_before_solver's thrust as one part. Off = per piece, as up to 0.31.40");   // 0.31.41
+            MassmeterWholeCfg = C.Bind("Physics", "massmeter_whole_vehicle", true, "The game's Massmeter shows the mass of its own physics part. A ship with the mod's joints is several parts, so everything past a bearing, piston or turret was missing (an auto-hover on massmeter x gravitymeter lifted too little). On = a Massmeter on such a ship shows the real mass of the whole vehicle (the mod's made-up solver masses never count). Off = as the game");   // 0.31.41
+            PilotMouseButtonsCfg = C.Bind("Pilot Seat", "mouse_buttons", true, "Seated in the Pilot Seat with the cursor hidden, the left / right mouse buttons also press its buttons 1 / 2 (outputs 3 and 4). Off = only the seat's own buttons (bind them to keys like any button)");   // 0.32.0
+            PilotSmoothingCfg = C.Bind("Pilot Seat", "speed_smoothing", 0.08f, "Speed mode: seconds over which the mouse speed is smoothed (0 = raw, jumpy)");   // 0.32.0
+            GyroPowerCfg = C.Bind("Gyroscope", "power", 0.5f, "Power the Gyroscope sensor asks for (P/s). 0 = it works without power");   // 0.32.0
+            // 0.32.7 (a player's mech weighs 7000 kg in the game): 20000 N·m turns a 7 t mech (about 20000 kg·m² standing) at about 50 degrees/s² and lifts a
+            // 1 t arm held 1.5 m out (14700 N·m); the flywheel holds 10 s of full torque. A config still on the 0.32.0 defaults (2000 / 10000) moves to these.
+            WheelTorqueCfg = C.Bind("Reaction Wheel", "torque", 20000f, "Torque of the Reaction Wheel at a signal of 1 (N·m). 20000 turns a 7000 kg mech briskly and lifts a 1 t arm held 1.5 m out");   // 0.32.0; 0.32.7: 2000 -> 20000
+            WheelCapacityCfg = C.Bind("Reaction Wheel", "capacity", 200000f, "How much spin the flywheel can hold on each axis (N·m·s = torque x seconds; 200000 = 10 s of full torque). Full = it stops pushing that way until it is turned the other way");   // 0.32.0; 0.32.7: 10000 -> 200000
+            if (WheelTorqueCfg.Value == 2000f && WheelCapacityCfg.Value == 10000f)
+            {
+                WheelTorqueCfg.Value = 20000f; WheelCapacityCfg.Value = 200000f;
+                Log.LogInfo("[Reaction Wheel] torque / capacity were the old defaults (2000 / 10000): now 20000 N·m / 200000 N·m·s");
+            }
+            WheelPowerCfg = C.Bind("Reaction Wheel", "power", 10f, "Power the Reaction Wheel asks for at full torque (P/s). 0 = it works without power");   // 0.32.0
             ContactScalingCfg = C.Bind("Physics", "contact_inertia_scaling", false, "Off = while gravity is near zero (below 0.05 m/s2), turn off the solver's contact inertia scaling (the game has it on), which shrinks the turning part of contact pushes and lets parts of a ship touching each other create spin. With gravity the game's value is always used. On = the game's value everywhere");   // 0.31.26 (U1)
             if (SolverIterations.Value == 12) SolverIterations.Value = 20;   // 0.12.3: firmer joints (the piston gave way under load)
             if (SolverIterations.Value == 8) SolverIterations.Value = 12;   // 0.7.9
@@ -397,6 +414,10 @@ namespace CrapMechanics
             if (FrameSeamCfg != null) FrameFaces.SeamLikeGame = V(FrameSeamCfg);
             if (WeldFirstCfg != null) JointSystem.WeldFirst = V(WeldFirstCfg);
             if (DragAsOneCfg != null) JointSystem.DragAsOne = V(DragAsOneCfg);
+            if (ThrustMovingCfg != null) JointSystem.ThrustMoving = V(ThrustMovingCfg);   // 0.31.41
+            if (MassmeterWholeCfg != null) Massmeter.WholeVehicle = V(MassmeterWholeCfg);   // 0.31.41
+            if (PilotMouseButtonsCfg != null) { JointSystem.PilotMouseButtons = V(PilotMouseButtonsCfg); JointSystem.PilotSmoothing = Math.Max(0f, V(PilotSmoothingCfg)); }   // 0.32.0
+            if (GyroPowerCfg != null) { JointSystem.GyroPower = Math.Max(0f, V(GyroPowerCfg)); JointSystem.WheelTorque = Math.Max(0f, V(WheelTorqueCfg)); JointSystem.WheelCapacity = Math.Max(1f, V(WheelCapacityCfg)); JointSystem.WheelPower = Math.Max(0f, V(WheelPowerCfg)); }   // 0.32.0
             if (ContactScalingCfg != null) JointSystem.ContactInertiaScaling = V(ContactScalingCfg);   // 0.31.26 (U1)
             if (ZeroDivideCfg != null) LiftFix.On = V(ZeroDivideCfg);   // 0.31.38
             if (ThrustBalanceCfg != null) ThrustBalance.Enabled = V(ThrustBalanceCfg);
@@ -521,7 +542,8 @@ namespace CrapMechanics
                     if (__instance.Pointer == Ecs.PtrTickPost && !ReplayLink.InPlayback()) { long t = TickProf.T0(); RemoteComputer.AfterTick(JointSystem.CurrentEm); TickProf.Add(TickProf.Remote, t); }   // 0.31.35: timed
                     // 0.31.26 (item 3): the thrusters have filled their buffers (SCTick_Thruster_Forces, inside this group) and the game's
                     // ApplyForces has not run yet [recon/SpaceshipPartsApplyForces.cs:6-7]: a welded group takes its thrust as one part
-                    if (__instance.Pointer == Ecs.PtrTickPre && !ReplayLink.InPlayback()) { long t = TickProf.T0(); JointSystem.ThrustAsOne(JointSystem.CurrentEm); LiftFix.Step(JointSystem.CurrentEm); TickProf.Add(TickProf.Thrust, t); }
+                    if (__instance.Pointer == Ecs.PtrTickPre && !ReplayLink.InPlayback()) { long t = TickProf.T0(); JointSystem.ThrustAsOne(JointSystem.CurrentEm); LiftFix.Step(JointSystem.CurrentEm); TickProf.Add(TickProf.Thrust, t); JointSystem.WheelsTick(JointSystem.CurrentEm); }   // 0.32.0: reaction wheels, in the tick
+                    if (!ReplayLink.InPlayback()) Massmeter.Step(JointSystem.CurrentEm);   // 0.31.41: the Massmeter shows the whole vehicle on the mod's joints (Massmeter.cs)
                     if (__instance.Pointer == Ecs.PtrTickPost) TickProf.TickEnd();   // 0.31.27: end of the tick (TickProf)
                 }
             }

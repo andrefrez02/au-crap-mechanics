@@ -11,6 +11,7 @@ S_PIPE = -906939338           # EPC_SCPipe: EPC + _fuelCapacity/_fuelStabilityTh
 S_TANK = -1613879900        # EPC_SCTank (only to check the game's tank YAML)
 MAT = "3e3aeaceae3d77442855f522ea98f2ea"
 M_BODY, M_PAINTABLE = "86d9cfe1dd2ba2c49bd20e4604dd33d4", "32075a3c0b563154a98163eb14f20d8c"
+KNOB_A_GUID = "84e3cb2c6d59169488cbc04ddb8fd4fa"   # 0.32.6: the game's knob mesh "Knob A" (Gyro-Line, Radar)
 M_PORT = {0: "c0b5977b88cf9914aa6e3f97f3368415", 1: "9ee315e960dc9754d9c7201f234c99ee", 2: "524c7b0ae261a9244b97246a5799c9b4", 3: "2d697d79043ceb1468a4f403ec2484ff",
            4: "3a17f26f6c26b8446b3b3a0e51cdcd7f", 5: "55c4d8170d158c149a9d1c46d03aea9a"}   # 0.15.0: Port Plasma (shaft) / Port Unset (bearing)
 ICON = "2a62eb16b31248646a75f695ccd9c6c6"
@@ -95,7 +96,7 @@ def label_face_minus_z(x, y, z_face=-0.25, depth=0.012, max_len=10):
     return label_at((x, y, z_face + depth), (0, 0, -1), (0, 180, 0), max_len)
 
 
-def prefab(name, bounds, mass, areas_, ports, collider=True, body_scale=None, convex=False, only_paintable=False, script=S_EPC, root_extra="", trims=(), pipe_icon=None, label=None, labels=(), levers=None, box_collider=None, sphere_collider=None, extra_paintables=(), paint_extras=(), game_meshes=None, texts=(), default_color=0, categories=512, bevel=0.025, names=None):
+def prefab(name, bounds, mass, areas_, ports, collider=True, body_scale=None, convex=False, only_paintable=False, script=S_EPC, root_extra="", trims=(), pipe_icon=None, label=None, labels=(), levers=None, box_collider=None, sphere_collider=None, extra_paintables=(), paint_extras=(), game_meshes=None, texts=(), default_color=0, categories=512, bevel=0.025, names=None, lever_mesh=None):
     """areas: [(kind, vertices)]; ports: [(pos, direction, kind)]. 0.9.0: meshes and icon of our own (gen_meshes) when REF has the block.
     label/labels (0.10.2/0.11.1): dicts from label_at — puts the game's actionable label (plate + editable text) on the block.
     levers (0.11.1): {suffix of the extra: (rot_min, rot_max, capsule)} — the extra renderer with that suffix becomes a game
@@ -136,6 +137,7 @@ def prefab(name, bounds, mass, areas_, ports, collider=True, body_scale=None, co
         pos, rot, scale, mesh = ex[:4]; sfx = ex[4] if len(ex) > 4 else None
         if sfx in levers:
             kind, rmin, rmax, caps_ = levers[sfx]
+            mesh = (lever_mesh or {}).get(sfx, mesh)   # 0.32.6: a lever drawn with a game mesh (Knob A) instead of the model's extra
             levs.append((fid(name, sfx, "go"), fid(name, sfx, "tr"), fid(name, sfx, "rend"), fid(name, sfx, "lev"), fid(name, sfx, "caps"), fid(name, sfx, "filt"),
                           names.get(sfx) or "Actionable Lever" + ("" if len(levs) == 0 else " %d" % len(levs)), pos, rot, mesh, kind, rmin, rmax, caps_))
             continue
@@ -251,9 +253,10 @@ def prefab(name, bounds, mass, areas_, ports, collider=True, body_scale=None, co
             # 0.12.3: the game writes the button's LocalTransform = On/Off pose -> the position has to be the pivot's (0.12.2 set 0: the
             # two pedals went to the center of the block and had the same x — the plugin swapped left/right)
             pp = tuple(fmt(x) for x in pos)
-            mb(a_lev, a[0], S_BUTTON, "  _lookAt: 0\n  _buttonTransformOnPos:\n    x: %s\n    y: %s\n    z: %s\n" % pp + "  _buttonTransformOnRot:\n    x: %s\n    y: %s\n    z: %s\n" % tuple(fmt(x) for x in rmax) +
+            ppOn = tuple(fmt(x + d) for x, d in zip(pos, caps_[3])) if len(caps_) > 3 else pp   # 0.32.0: 4th item of caps = how far a push button goes in
+            mb(a_lev, a[0], S_BUTTON, "  _lookAt: 0\n  _buttonTransformOnPos:\n    x: %s\n    y: %s\n    z: %s\n" % ppOn + "  _buttonTransformOnRot:\n    x: %s\n    y: %s\n    z: %s\n" % tuple(fmt(x) for x in rmax) +
                "  _buttonTransformOffPos:\n    x: %s\n    y: %s\n    z: %s\n" % pp + "  _buttonTransformOffRot:\n    x: %s\n    y: %s\n    z: %s\n" % tuple(fmt(x) for x in rmin))
-            c_off, c_rot, c_esc = caps_
+            c_off, c_rot, c_esc = caps_[:3]
             mb(a_caps, a[0], S_COL, "  _offset:\n    x: %s\n    y: %s\n    z: %s\n  _rotation:\n    x: %s\n    y: %s\n    z: %s\n  _scale:\n    x: %s\n    y: %s\n    z: %s\n  _bevelRadius: 0\n" % (tuple(fmt(x) for x in c_off) + tuple(fmt(x) for x in c_rot) + tuple(fmt(x) for x in c_esc)))
             mb(a_filt, a[0], S_FILTER, "  _collisionFilterType: 0\n  _materialType: 0\n")
             continue
@@ -372,6 +375,10 @@ def blocks():
     EXIT_ANG_M = [((-0.0625, -0.0625, -0.0625), 5, 1)]
     SW_BEARING = {"switch": ("switch", (20, 0, 0), (-20, 0, 0), ((0, 0, 0.012), (0, 0, 0), (0.05, 0.05, 0.03)))}
     SW_MINI_S = {"switch": ("switch", (20, 0, 0), (-20, 0, 0), ((0, 0, 0.010), (0, 0, 0), (0.043, 0.043, 0.026)))}
+    # 0.32.0: the servo's MIN knob (Bearing: +Z panel, turns in Z; Mini: -X face, turns in X). Default 0.125 = 45 degrees (0..360); the plugin
+    # seeds a block that never had one with its MAX knob's angle, so old builds keep a symmetric servo
+    KNOB_MIN = {"KnobMin": ("knob", (0, 0, -150), (0, 0, 150), (0.028, 0, 0.125, (0, 0, 0.007)))}
+    KNOB_MIN_MINI = {"KnobMin": ("knob", (-150, 0, 0), (150, 0, 0), (0.028, 0, 0.125, (-0.007, 0, 0)))}
     r["SC_Piston"] = prefab("SC_Piston", (0.5, 0.5, 0.5), 80, [(0, fs["-Y"]), (3, fs["+Y"])],
                             [((0.1875, -0.1875, 0.1875), 0, 0), ((0.1875, -0.1875, -0.1875), 0, 2)] + PASSAGE_4X,
                             levers={"Knob": ("knob", (0, 0, -150), (0, 0, 150), (0.028, 0, 1.0, (0, 0, 0.007)))})
@@ -394,20 +401,20 @@ def blocks():
     # wrong place ... move it to one of the ends"): the block's center falls on a LINE of the port grid, not in a cell — the input goes in the
     # +X/+Z cell (the M version mirrors it to -X)
     r["SC_MiniBearing"] = prefab("SC_MiniBearing", (0.25, 0.25, 0.25), 10, [(0, fm["-Y"]), (3, fm["+Y"])], [((0.0625, -0.0625, 0.0625), 3, 10)] + PASSAGE_1 + EXIT_ANG_M,
-                                 levers=dict({"Knob": ("knob", (0, 0, -150), (0, 0, 150), (0.028, 0, 0.1, (0, 0, 0.007)))}, **{"Switch": SW_MINI_S["switch"]}))
+                                 levers=dict({"Knob": ("knob", (0, 0, -150), (0, 0, 150), (0.028, 0, 0.1, (0, 0, 0.007)))}, **{"Switch": SW_MINI_S["switch"]}, **KNOB_MIN_MINI))
     r["SC_MiniGyroBearing"] = prefab("SC_MiniGyroBearing", (0.25, 0.25, 0.25), 10, [(0, fm["-Y"]), (3, fm["+Y"])], [((0.0625, -0.0625, 0.0625), 3, 10)] + PASSAGE_1 + EXIT_ANG_M,
-                                     levers=dict({"Knob": ("knob", (0, 0, -150), (0, 0, 150), (0.028, 0, 0.1, (0, 0, 0.007)))}, **{"Switch": SW_MINI_S["switch"]}))
+                                     levers=dict({"Knob": ("knob", (0, 0, -150), (0, 0, 150), (0.028, 0, 0.1, (0, 0, 0.007)))}, **{"Switch": SW_MINI_S["switch"]}, **KNOB_MIN_MINI))
     # bearing: 0.5 m quarter (the frame grid steps by 0.5). Bottom face glues (Normal), top face loose
     # (Decoupler) and it turns around +Y. 4 inputs on the 4 small squares at the center of the bottom face, facing down
     # (they match the ports of the Frame Quarter With Ports).
     fs = dict(faces_((0.5, 0.5, 0.5)))
     r["SC_Bearing"] = prefab("SC_Bearing", (0.5, 0.5, 0.5), 40, [(0, fs["-Y"]), (3, fs["+Y"])],
                              [((x, -0.1875, z), 3, 10) for x, z in ((-0.0625, -0.0625), (0.0625, -0.0625), (0.0625, 0.0625), (-0.0625, 0.0625))] + PASSAGE_4 + EXIT_ANG,
-                             levers=dict({"Knob": ("knob", (0, 0, -150), (0, 0, 150), (0.028, 0, 0.1, (0, 0, 0.007)))}, **{"Switch": SW_BEARING["switch"]}))   # 0.19.2: servo angle knob (continuous, default 0.1 = 45 degrees); 0.19.3: turns in Z (panel +Z)   # 0.15.0: ports WITHOUT a KIND (shaft = motor, data = servo); 0.17.1: half orange half purple plug (10)
+                             levers=dict({"Knob": ("knob", (0, 0, -150), (0, 0, 150), (0.028, 0, 0.1, (0, 0, 0.007)))}, **{"Switch": SW_BEARING["switch"]}, **KNOB_MIN))   # 0.19.2: servo angle knob (continuous, default 0.1 = 45 degrees); 0.19.3: turns in Z (panel +Z)   # 0.15.0: ports WITHOUT a KIND (shaft = motor, data = servo); 0.17.1: half orange half purple plug (10)
     # 0.19.14: Gyro Bearing — same block, the servo aims by itself to keep the top side level (Gyro.cs); signal = offset
     r["SC_GyroBearing"] = prefab("SC_GyroBearing", (0.5, 0.5, 0.5), 40, [(0, fs["-Y"]), (3, fs["+Y"])],
                                  [((x, -0.1875, z), 3, 10) for x, z in ((-0.0625, -0.0625), (0.0625, -0.0625), (0.0625, 0.0625), (-0.0625, 0.0625))] + PASSAGE_4 + EXIT_ANG,
-                                 levers=dict({"Knob": ("knob", (0, 0, -150), (0, 0, 150), (0.028, 0, 0.1, (0, 0, 0.007)))}, **{"Switch": SW_BEARING["switch"]}))
+                                 levers=dict({"Knob": ("knob", (0, 0, -150), (0, 0, 150), (0.028, 0, 0.1, (0, 0, 0.007)))}, **{"Switch": SW_BEARING["switch"]}, **KNOB_MIN))
     # 0.31.36 (Andre: "a bearing with the slip ring built in"): Bearing with Slip Ring. The name starts with "SC_Bearing" and does NOT end in
     # "SlipRing" on purpose (plugin, SlipRings.cs: NOutputs goes by the first, "a standalone ring" by the second). Same base as SC_Bearing
     # (4 servo inputs underneath, 4 pass-through ports on -Z, knob, switch, lock LED, angle output LAST); the top quarter (y 0.125..0.25) is the
@@ -419,7 +426,7 @@ def blocks():
     RING_PORTS = [((-0.1875, _mv.BEARING_RING_Y, z), 1, 5) for z in (-0.0625, 0.0625)] + [((0.1875, _mv.BEARING_RING_Y, z), 0, 5) for z in (-0.0625, 0.0625)]
     r["SC_BearingRing"] = prefab("SC_BearingRing", (0.5, 0.5, 0.5), 44, [(0, fs["-Y"]), (3, fs["+Y"])],
                                  [((x, -0.1875, z), 3, 10) for x, z in ((-0.0625, -0.0625), (0.0625, -0.0625), (0.0625, 0.0625), (-0.0625, 0.0625))] + PASSAGE_4 + RING_PORTS + EXIT_ANG,
-                                 levers=dict({"Knob": ("knob", (0, 0, -150), (0, 0, 150), (0.028, 0, 0.1, (0, 0, 0.007)))}, **{"Switch": SW_BEARING["switch"]}),
+                                 levers=dict({"Knob": ("knob", (0, 0, -150), (0, 0, 150), (0.028, 0, 0.1, (0, 0, 0.007)))}, **{"Switch": SW_BEARING["switch"]}, **KNOB_MIN),
                                  paint_extras=("RingPaint",))
     # motors: size of the Rechargeable Batteries of the same level (Andre, 25/09: the thruster-sized ones were oversized);
     # mass, consumption and force stay those of the Electric Thrusters. Glue on all 6 faces. Face +X, bottom row:
@@ -527,6 +534,20 @@ def blocks():
     ICON_PORTS["SC_ShaftTransmitter"] = [TRANSMITTER_PORT]   # (the prefab is copied from the game in transmitter())
     for name, _, _ in TANKS: ICON_PORTS[name] = [TANK_PORT]   # (the tank's prefab is made in tank(); here only for the icon)
     ICON_PORTS["SC_TurretSeat"] = list(mv.TURRET_PORTS)            # (same: turret())
+    ICON_PORTS["SC_PilotSeat"] = list(mv.PILOT_PORTS)              # 0.32.0 (same: pilot_seat())
+    # 0.32.0: gyroscope sensor (GyroSensor.cs) and reaction wheel (ReactionWheel.cs) — glue on all 6 faces
+    gb = mv.GYRO_BOUNDS
+    # 0.32.6: the 4 knobs are the game's Knob A (KNOB_A_GUID -> marker "Game_Knob A", relinked at runtime), click sphere like the Gyro-Line's
+    gknob = lambda default: ("knob", (0, -150, 0), (0, 150, 0), (0.03, 0, default, (0, 0.006, 0)))
+    gk = ("KnobMount", "KnobYaw", "KnobPitch", "KnobRoll")
+    r["SC_Gyroscope"] = prefab("SC_Gyroscope", gb, 8, [(0, v) for _, v in faces_(gb)], mv.GYRO_PORTS,   # 0.32.1: RESET / MODE are inputs
+                               levers={"KnobMount": gknob(0.0), "KnobYaw": gknob(0.5), "KnobPitch": gknob(0.5), "KnobRoll": gknob(0.5)},   # 0.32.4: mount + offsets
+                               names={"KnobMount": "Actionable Knob Mount", "KnobYaw": "Actionable Knob Yaw", "KnobPitch": "Actionable Knob Pitch", "KnobRoll": "Actionable Knob Roll"},
+                               lever_mesh={k: KNOB_A_GUID for k in gk})
+    wb = mv.WHEEL_BOUNDS
+    wsw = ("switch", (20, 0, 0), (-20, 0, 0), ((0, 0, -0.012), (0, 0, 0), (0.05, 0.05, 0.03), 0))   # 0.32.8: hold switches on the -Z edge, off by default
+    r["SC_ReactionWheel"] = prefab("SC_ReactionWheel", wb, 60, [(0, v) for _, v in faces_(wb)], mv.WHEEL_PORTS,
+                                   levers={"SwitchPitch": wsw, "SwitchYaw": wsw}, names={"SwitchPitch": "Actionable Switch Pitch", "SwitchYaw": "Actionable Switch Yaw"})
     # wheels: cylinder with its axis in Y (the same axis as the bearing below). The grid steps by 0.5 and the axis has to fall at the
     # center of a quarter (like the bearing), so the box takes an ODD number of quarters: a 1 m wheel takes 1.5.
     # Mesh (visual and convex collider) and friction are set by the plugin (Wheels.cs). Glues only by a 0.5 x 0.5 square at the
@@ -1018,6 +1039,66 @@ def turret(name, yaml):
     return txt if txt.endswith("\n") else txt + "\n"
 
 
+# ------------------------------------------------------------------ pilot seat (0.32.0)
+# The game's SC_Seat exactly as it is (Lower plate, piston, Upper + its paintable, height lever, its box colliders re-made as ours), with the root
+# made by prefab() so the block carries our consoles (models_v2.pilot_seat): 4 outputs on the front console, two range knobs and the angle /
+# speed switch on its top, two push buttons on the right armrest. Root script = EPC_SCSeat (sitting, binding and height all from the game).
+PILOT_MASS = 80
+
+
+def pilot_seat(name, yaml, mirrored=False):
+    import re, models_v2 as mv
+    assert "fileID: %d, guid: %s" % (S_SEAT, G) in yaml, "the game's SC_Seat.prefab expected"
+    docs, names = _docs(yaml)
+    root_mb = next(d for d in docs if "m_Script: {fileID: %d, guid" % S_SEAT in d)
+    ref = lambda field_: int(re.search(r"%s: \{fileID: (\d+)" % field_, root_mb).group(1))
+    upper_mb, piston_mb, lever_mb = ref("_upperTransform"), ref("_pistonTransform"), ref("_actionableLever")
+    game_paint = [int(x) for x in re.findall(r"  - \{fileID: (\d+)\}", re.search(r"_paintableRenderers:\n((?:  - \{fileID: \d+\}\n)+)", root_mb).group(1))]
+    root_go = int(re.search(r"m_GameObject: \{fileID: (\d+)", root_mb).group(1))
+    root_tr = None
+    for d in docs:
+        m = re.match(r"!u!4 &(\d+)", d)
+        if m and "m_GameObject: {fileID: %d}" % root_go in d: root_tr = int(m.group(1))
+    remove_go = {g for g, n in names.items() if n == "JointsArea" or n.startswith("Collider")} | {str(root_go)}
+    hx, hy, hz = [b / 2 for b in mv.PILOT_BOUNDS]
+    areas_ = [(0, [(hx, -hy, -hz), (-hx, -hy, -hz), (-hx, -hy, hz), (hx, -hy, hz)])]
+    extra = "  _upperTransform: {fileID: %d}\n  _pistonTransform: {fileID: %d}\n  _actionableLever: {fileID: %d}\n" % (upper_mb, piston_mb, lever_mb)
+    cx0, cx1, cy0, cy1, cz0, cz1 = mv.PILOT_CONSOLE; a, q = mv.PILOT_ARM, mv.PILOT_POST
+    boxes = [((0, -0.23, -0.1), (0.6, 1.08, 0.78)), ((0, -0.98, 0), (0.98, 0.04, 0.98)), ((0, -0.83, 0), (0.3, 0.26, 0.3)),   # the game's three
+             (((cx0 + cx1) / 2, (cy0 + cy1) / 2, (cz0 + cz1) / 2), (cx1 - cx0, cy1 - cy0, cz1 - cz0)),
+             (((a[0] + a[1]) / 2, (a[2] + a[3]) / 2, (a[4] + a[5]) / 2), (a[1] - a[0], a[3] - a[2], a[5] - a[4])),
+             (((q[0] + q[1]) / 2, (q[2] + q[3]) / 2, (q[4] + q[5]) / 2), (q[1] - q[0], q[3] - q[2], q[5] - q[4])),
+             ((-(a[0] + a[1]) / 2, (a[2] + a[3]) / 2, (a[4] + a[5]) / 2), (a[1] - a[0], a[3] - a[2], a[5] - a[4])),   # 0.32.3: the left armrest
+             ((-(q[0] + q[1]) / 2, (q[2] + q[3]) / 2, (q[4] + q[5]) / 2), (q[1] - q[0], q[3] - q[2], q[5] - q[4]))]
+    knob = lambda default: ("knob", (0, -150, 0), (0, 150, 0), (0.028, 0, default, (0, 0.007, 0)))
+    button = ("button", (0, 0, 0), (0, 0, 0), ((0, 0.008, 0), (0, 0, 0), (0.045, 0.025, 0.045), (0, -mv.PILOT_BUTTON_TRAVEL, 0)))
+    kd = round((90.0 - 10.0) / 170.0, 4)   # 90 degrees (10..180)
+    txt = prefab(name, mv.PILOT_BOUNDS, PILOT_MASS, areas_, mv.PILOT_PORTS, script=S_SEAT, root_extra=extra, box_collider=boxes, bevel=0.01,
+                 extra_paintables=[x for x in game_paint if _go_of(docs, x) not in remove_go],
+                 levers={"KnobYaw": knob(kd), "KnobPitch": knob(kd), "Switch": ("switch", (20, 0, 0), (-20, 0, 0), ((0, 0.012, 0), (0, 0, 0), (0.05, 0.03, 0.05), 1)),
+                         "Button1": button, "Button2": button},
+                 names={"KnobYaw": "Actionable Knob Yaw", "KnobPitch": "Actionable Knob Pitch", "Switch": "Actionable Switch Mode",
+                        "Button1": "Actionable Button 1", "Button2": "Actionable Button 2"})
+    # 0.32.6 (Andre: "the mirrored version of everything is missing"): "SC_PilotSeat M" = OUR parts mirrored (console ports, knobs, switch, the
+    # two buttons swap arms) around the game's seat as it is (the game's own seat has no mirrored version either)
+    if mirrored: txt = mirror(txt, name)
+    my_tr = fid(name, "tr")
+    copy_ = []; children_tr = []
+    for d in docs:
+        m = re.match(r"!u!(\d+) &(\d+)", d)
+        if not m: continue
+        kind, fid_ = m.group(1), m.group(2)
+        go = fid_ if kind == "1" else re.search(r"m_GameObject: \{fileID: (\d+)", d).group(1)
+        if go in remove_go: continue
+        if kind == "4" and ("m_Father: {fileID: %d}" % root_tr) in d:
+            d = d.replace("m_Father: {fileID: %d}" % root_tr, "m_Father: {fileID: %d}" % my_tr); children_tr.append(int(fid_))
+        copy_.append(d)
+    txt = re.sub(r"(--- !u!4 &%d\nTransform:.*?m_Children:)((?:\n  - \{fileID: \d+\})*)" % my_tr,
+                 lambda m: m.group(1) + m.group(2) + "".join("\n  - {fileID: %d}" % f for f in children_tr), txt, count=1, flags=re.S)
+    txt = txt.rstrip("\n") + "\n--- " + "\n--- ".join(copy_)
+    return txt if txt.endswith("\n") else txt + "\n"
+
+
 def _go_of(docs, mb):
     import re
     for d in docs:
@@ -1072,7 +1153,7 @@ def _mesh(d, guid):
 # The ones that are already symmetric (or depend on game parts) point to themselves: pedal, steering wheel, turret seat, tanks.
 TO_MIRROR = ["SC_Piston", "SC_MiniPiston", "SC_MiniBearing", "SC_Bearing", "SC_MotorSmall", "SC_MotorMedium", "SC_MotorLarge",   # 0.20.0: + single piston, minis
             "SC_MotorFuelSmall", "SC_MotorFuelMedium", "SC_MotorFuelLarge", "SC_Recoupler", "SC_Differential", "SC_ShaftReverser",
-            "SC_SingleCellBattery", "SC_LongRangeTransmitter", "SC_SolarPanelMini", "SC_Beacon"] + [n for n, _, _ in WHEELS] + ["SC_BearingRing"]   # 0.31.36: Bearing with Slip Ring (last, so the order of the others stays)   # 0.19.0; 0.19.2: beacon + wheels; 0.27.0: the wheels were missing from the list (the game still had their 0.19 "... M" prefabs)
+            "SC_SingleCellBattery", "SC_LongRangeTransmitter", "SC_SolarPanelMini", "SC_Beacon"] + [n for n, _, _ in WHEELS] + ["SC_BearingRing", "SC_Gyroscope", "SC_ReactionWheel"]   # 0.31.36: Bearing with Slip Ring (last, so the order of the others stays)   # 0.19.0; 0.19.2: beacon + wheels; 0.27.0: the wheels were missing from the list (the game still had their 0.19 "... M" prefabs)
 S_COL_CONVX_ = -1838397108
 NO_MIRROR = ["ce137a3da99fda244ac2396b5fcd1c7c", M_BATTERY_IND]   # meshes the M version keeps (Wireless Transmitter screen, like the game's M; 0.19.14: battery charge bar — the game scales x from 0 to 1 from the position, mirrored it ended up outside the block, like the game's M doesn't mirror it)
 
@@ -1142,6 +1223,8 @@ if __name__ == "__main__":
     if game_dir:
         for name, kind, fpath in TANKS: all_[name] = tank(name, kind, open(os.path.join(game_dir, fpath), encoding="utf-8").read())
         all_["SC_TurretSeat"] = turret("SC_TurretSeat", open(os.path.join(game_dir, "SC_Seat.prefab"), encoding="utf-8").read())
+        all_["SC_PilotSeat"] = pilot_seat("SC_PilotSeat", open(os.path.join(game_dir, "SC_Seat.prefab"), encoding="utf-8").read())   # 0.32.0
+        all_["SC_PilotSeat M"] = pilot_seat("SC_PilotSeat", open(os.path.join(game_dir, "SC_Seat.prefab"), encoding="utf-8").read(), mirrored=True)   # 0.32.6
         all_["SC_DriveShaft"] = driveshaft("SC_DriveShaft", open(os.path.join(game_dir, "SC_PlasmaCable.prefab"), encoding="utf-8").read())
         all_["SC_ShaftTransmitter"] = transmitter("SC_ShaftTransmitter", open(os.path.join(game_dir, "SC_WirelessTransmitter.prefab"), encoding="utf-8").read())
         all_["SC_MiniElectricThruster"] = mini_thruster("SC_MiniElectricThruster", open(os.path.join(game_dir, "SC_SmallElectricThruster.prefab"), encoding="utf-8").read())
@@ -1190,7 +1273,7 @@ if __name__ == "__main__":
         meta = os.path.join(folder, name + ".prefab.meta")
         if not os.path.exists(meta):
             # 0.32.0: the new blocks get a GUID from the name too (deterministic); the older ones already have their .meta
-            g = hashlib.md5(("crapmechanics|prefab|" + name).encode()).hexdigest() if name.endswith(" M") or name in ("SC_RemoteComputer", "SC_PhoneDock", "SC_BearingRing") else uuid.uuid4().hex
+            g = hashlib.md5(("crapmechanics|prefab|" + name).encode()).hexdigest() if name.endswith(" M") or name in ("SC_RemoteComputer", "SC_PhoneDock", "SC_BearingRing", "SC_PilotSeat", "SC_Gyroscope", "SC_ReactionWheel") else uuid.uuid4().hex
             with open(meta, "w", newline="\n") as f:
                 f.write("fileFormatVersion: 2\nguid: %s\nPrefabImporter:\n  externalObjects: {}\n  userData: \n  assetBundleName: \n  assetBundleVariant: \n" % g)
         print(name, len(txt), "bytes")

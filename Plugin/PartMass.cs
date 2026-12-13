@@ -145,6 +145,17 @@ namespace CrapMechanics
         static unsafe PhysicsMass* PM(EntityManager em, Entity part) =>
             Ecs.IsPart(em, part) ? (PhysicsMass*)em.GetComponentDataRawRW(part, Ecs.tiMass) : null;
 
+        /// <summary>0.31.41 (Massmeter.cs): the part's REAL mass in kg (the mod's made-up solver mass never counts); 0 for a part the physics doesn't move.</summary>
+        internal static unsafe double RealMassOf(EntityManager em, Entity part)
+        {
+            if (!Ecs.IsPart(em, part)) return 0;
+            var pm = (PhysicsMass*)Ecs.RO(em, part, Ecs.tiMass);   // read only: no write stamp on the part's mass
+            float inv = masses.TryGetValue(Ecs.K(part), out var r) && r.wasMoved ? r.invM : pm->InverseMass;
+            return inv > 0f ? 1.0 / inv : 0;
+        }
+        /// <summary>0.31.41: parts linked by an active mod joint or a turret pivot (the same pairs as LinkedParts).</summary>
+        internal static IEnumerable<(Entity, Entity)> MassLinks() => LinkedParts();
+
         static bool Eq(float3 a, float3 b) => a.x == b.x && a.y == b.y && a.z == b.z;
         static float Inv(float x) => x > 0f ? 1f / x : float.PositiveInfinity;
         static float MaxI(float3 invI) { float a = Inv(invI.x), b = Inv(invI.y), c = Inv(invI.z); float m = 0f; foreach (var v in new[] { a, b, c }) if (!float.IsInfinity(v) && v > m) m = v; return m; }
