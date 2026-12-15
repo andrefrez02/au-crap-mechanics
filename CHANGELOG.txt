@@ -1,3 +1,28 @@
+Version 0.33.1
+
+Needs the new asset bundle (Modkit Build) for the two new blocks.
+New block: Suspension. A tall 4x8x4 block (0.5 x 1 x 0.5 m, 40 kg), a coil spring around a damper, like Scrap Mechanic's: the base glues at the bottom and what you glue on the top face rides on the spring, up to 30 cm down. The knob sets the stiffness, shown as how far it sinks under its own load (the spring follows the load, so the sag is the same for a buggy or a mech). [Suspension] damping (0.7) sets how fast it stops bouncing. Under a heavy load it is held square by four rails, the mass balance and the raised solver iterations, like a piston. It is the piston's machinery with a spring joint: equal and opposite pushes on both pieces, nothing added.
+New block: Stabilizer. A big 12x6x12 electromagnet (1.5 x 0.75 x 1.5 m, 700 kg) that keeps the part it is glued to level, top up, by pulling against the planet's field, like a satellite's magnetorquer: what it gives the part goes to the planet, the way a thruster's push goes to its exhaust. Pitch and roll only, the heading stays free. Its strength follows the local gravity (none in deep space); STRENGTH input 0..1, EFFORT output 0..1. Sized for a 7 t mech by default ([Stabilizer] torque, 150000 N·m at surface gravity) and as strong or weak as you like; power hungry ([Stabilizer] power, 60 P/s at full torque, a tenth of it just to keep the field up). The model: a ring of coil segments around a glass dome, and under the dome a gimbal that stays level while the block leans, with a rotor that spins and a light ring that glows with the effort.
+Joints: the physics solver's iterations are raised (solver_iterations, 20) while a rigid servo bearing or piston is MOVING. A mech made only of servo bearings ran with the game's 8, and walking, its leg joints opened 20 to 67 cm under the weight. Standing still the chain is welded into one body and needs nothing. [Physics] solver_iterations_moving (on) turns it off.
+Ship Share: the settings of the Reaction Wheel, Gyroscope, Suspension and Stabilizer now travel with a ship.
+Log: the Bearing with Slip Ring no longer says "expected 13 ports" when it has 14 (the side input of 0.33.0).
+
+Version 0.33.0
+
+Needs the new asset bundle (Modkit Build). With the old bundle the bearings work as in 0.32.10 (bottom inputs only).
+Bearings: one more servo input, on the side. Every bearing (Bearing, Gyro Bearing, Bearing with Slip Ring and the minis) has a single input on the side face that used to carry only the vents — the opposite side on the mirrored ones — so a bearing glued flat on a frame no longer needs a hole behind it for its cable. It does what the bottom inputs do: a Drive Shaft turns the bearing, a data signal holds an angle.
+Bearings: an input switch next to the SPEED knob picks which side is in use: down = the bottom inputs (the default, so older ships do not change), up = the side input. The side that is not in use is closed: a lid covers it and a cable laid in front of it does not connect. Flip the switch in the garage; the cable in front of the port that opens connects by itself. In flight the switch only picks which input is read (the cables stay as the ship launched).
+Bearings: on the mini the MIN and SPEED knobs moved to one half of their side faces, to make room for the side input and the switch. Their stored values are kept.
+Log: "<bearing> N: input switch on the SIDE input — bottom closed ..." when a switch is moved (and for the first few bearings of a ship).
+
+Version 0.32.10
+
+Bearings: a SPEED knob on the side of every bearing (Bearing, Gyro Bearing, Bearing with Slip Ring and the minis; the other side on the mirrored ones) sets that bearing's own servo speed, in the config's unit: 0 = [Bearing] servo_speed, then 0.1 to 10 rad/s. The tip-speed limit for big pieces still applies. Needs the new asset bundle.
+
+Version 0.32.9
+
+Inventory: the Mechanics tab is in order by kind — joints, transmission (motors and shafts), wheels, seats and controls, sensors, power and radio, others — and each group starts on a new row, with the rest of the row left empty. The other tabs and the search show the mod's blocks in the same order, without the gaps. [General] inventory_groups = false gives the game's order back.
+
 Version 0.32.8
 
 Needs the new asset bundle (Modkit Build): the new blocks and the new knob and outputs come with it. With the old bundle everything works as in 0.31.41.

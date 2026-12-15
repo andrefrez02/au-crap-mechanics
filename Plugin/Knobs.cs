@@ -72,7 +72,7 @@ namespace CrapMechanics
                 if (!Ecs.IsNull(FocusBlock) && !Ecs.Alive(em, FocusBlock)) FocusBlock = Entity.Null;
             }
             if (Ecs.IsNull(FocusBlock)) return false;
-            bool known = knobsMod.ContainsKey(k) || minKnobsMod.ContainsKey(k) || turretKnobs.ContainsKey(k) || switchesMod.ContainsKey(k);
+            bool known = knobsMod.ContainsKey(k) || minKnobsMod.ContainsKey(k) || speedKnobsMod.ContainsKey(k) || turretKnobs.ContainsKey(k) || switchesMod.ContainsKey(k) || inSwitchesMod.ContainsKey(k);
             if (known) return true;
             float now = UnityEngine.Time.unscaledTime;
             if (k == unknownKey && now - tUnknown < 0.25f) return false;
@@ -97,11 +97,11 @@ namespace CrapMechanics
         public static Entity Find(EntityManager em, Entity block)
         {
             if (!Prepare()) return Entity.Null;
-            if (tiKnobC.Value != 0) foreach (var f in Ecs.Children(em, block)) if (Ecs.HasC(em, f, tiKnobC) && !IsMinKnob(em, block, f)) return f;
-            foreach (var f in Ecs.Children(em, block)) if (Ecs.HasC(em, f, tiData) && !(tiToggle.Value != 0 && Ecs.HasC(em, f, tiToggle)) && !IsMinKnob(em, block, f)) return f;
+            if (tiKnobC.Value != 0) foreach (var f in Ecs.Children(em, block)) if (Ecs.HasC(em, f, tiKnobC) && Role(em, block, f) == 0) return f;
+            foreach (var f in Ecs.Children(em, block)) if (Ecs.HasC(em, f, tiData) && !(tiToggle.Value != 0 && Ecs.HasC(em, f, tiToggle)) && Role(em, block, f) == 0) return f;
             // 0.19.3: in the garage the knob isn't in the block's Child (only in BelongingSC)
             foreach (var f in BeaconIcon.ActionablesOf(em, block))
-                if (Ecs.HasC(em, f, tiData) && !(tiToggle.Value != 0 && Ecs.HasC(em, f, tiToggle)) && !IsMinKnob(em, block, f)) return f;
+                if (Ecs.HasC(em, f, tiData) && !(tiToggle.Value != 0 && Ecs.HasC(em, f, tiToggle)) && Role(em, block, f) == 0) return f;
             return Entity.Null;
         }
         /// <summary>0.32.0: the bearing's MIN knob (Entity.Null on an old prefab / a piston).</summary>
@@ -116,24 +116,58 @@ namespace CrapMechanics
         /// <summary>0.32.0: is this knob the bearing's MIN knob? By its position in the block (models_v2: BEARING_KNOB_MIN / MINI_KNOB_MIN_YZ).
         /// Bearing (0.5 m): MIN at x +-0.042 on the +Z panel (z 0.244), the MAX at x +-0.12. Mini: MIN on the +-X face (z 0), the MAX on the +Z panel
         /// (z 0.119). Every other knob of the mod (pistons, the old bearings) is far from both: |x| >= 0.065 with z < 0.2, or |x| >= 0.12.</summary>
-        public static bool IsMinKnob(EntityManager em, Entity block, Entity kn)
+        public static bool IsMinKnob(EntityManager em, Entity block, Entity kn) => Role(em, block, kn) == 1;
+        /// <summary>0.32.10: which knob of a bearing this is, by its position in the block: 0 = MAX (and every other knob of the mod), 1 = MIN,
+        /// 2 = SPEED (models_v2: on the +X face, z 0 — x 0.244 on the bearing, 0.122 on the mini). The mirrored version has everything at -x,
+        /// so its x is flipped back first: the mini's MIN knob (-X face) and the SPEED knob (+X face) differ only by that sign.</summary>
+        public static int Role(EntityManager em, Entity block, Entity kn)
         {
             try
             {
                 Ecs.Axes(em, block, out var ex, out _, out var ez);
                 var d = Ecs.Sub(Ecs.Position(em, kn), Ecs.Position(em, block));
                 float lx = Ecs.Dot(d, ex), lz = Ecs.Dot(d, ez);
-                return Math.Abs(lz) < 0.06f || (Math.Abs(lx) < 0.085f && lz > 0.2f);
+                if (JointSystem.IsMirrored(em, block)) lx = -lx;
+                if (Math.Abs(lz) < 0.09f) return lx > 0.1f ? 2 : 1;   // 0.33.0: these two sit at z -0.0625 now (0 before); the +Z panel's knobs are at z >= 0.119
+                return Math.Abs(lx) < 0.085f && lz > 0.2f ? 1 : 0;
             }
-            catch (Exception) { return false; }
+            catch (Exception) { return 0; }
         }
+        /// <summary>0.32.10: the bearing's SPEED knob (Entity.Null on an older bundle / a piston).</summary>
+        public static Entity FindSpeed(EntityManager em, Entity block)
+        {
+            if (!Prepare()) return Entity.Null;
+            foreach (var f in Ecs.Children(em, block)) if (Ecs.HasC(em, f, tiData) && !(tiToggle.Value != 0 && Ecs.HasC(em, f, tiToggle)) && Role(em, block, f) == 2) return f;
+            foreach (var f in BeaconIcon.ActionablesOf(em, block))
+                if (Ecs.HasC(em, f, tiData) && !(tiToggle.Value != 0 && Ecs.HasC(em, f, tiToggle)) && Role(em, block, f) == 2) return f;
+            return Entity.Null;
+        }
+        /// <summary>0.32.10 (a player, via Andre: "the bearing settings should be on it"): the SPEED knob's value in rad/s, the config's unit —
+        /// 0 (the first 2 % of the travel) = use [Bearing] servo_speed, then 0.1 to 10 rad/s in steps of 0.1.</summary>
+        public static float SpeedOf(float v) => v < 0.02f ? 0f : (float)Math.Round((0.1f + (v - 0.02f) / 0.98f * 9.9f) * 10f) / 10f;
+        static string SpeedHint(float sp) => sp > 0f
+            ? Text("SC_Bearing_KnobSpeed", "Servo speed: {0} rad/s").Replace("{0}", sp.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture))
+            : Text("SC_Bearing_KnobSpeedCfg", "Servo speed: config ({0} rad/s)").Replace("{0}", JointSystem.ServoSpeed.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture));
+        static int SpeedKey(float sp) => sp > 0f ? (int)Math.Round(sp * 10f) : -(int)Math.Round(JointSystem.ServoSpeed * 10f) - 1;   // the config's value is in the text too
         /// <summary>0.23.0: the switch of the angle output (child of the block with ActionableToggle). Entity.Null if the block has none.</summary>
         public static Entity FindSwitch(EntityManager em, Entity block)
         {
             if (!Prepare() || tiToggle.Value == 0) return Entity.Null;
-            foreach (var f in Ecs.Children(em, block)) if (Ecs.HasC(em, f, tiToggle)) return f;
-            foreach (var f in BeaconIcon.ActionablesOf(em, block)) if (Ecs.HasC(em, f, tiToggle)) return f;
+            foreach (var f in Ecs.Children(em, block)) if (Ecs.HasC(em, f, tiToggle) && !IsSideSwitch(em, block, f)) return f;
+            foreach (var f in BeaconIcon.ActionablesOf(em, block)) if (Ecs.HasC(em, f, tiToggle) && !IsSideSwitch(em, block, f)) return f;
             return Entity.Null;
+        }
+        /// <summary>0.33.0: is this toggle the bearing's INPUT switch? By where it sits: the input switch is on the +-X face (|x| 0.244 / 0.122 on
+        /// the mini, |z| 0.0625), the angle output's switch on the +Z panel (|x| 0.205 / 0.010, z 0.244 / 0.119).</summary>
+        public static bool IsSideSwitch(EntityManager em, Entity block, Entity sw)
+        {
+            try
+            {
+                Ecs.Axes(em, block, out var ex, out _, out var ez);
+                var d = Ecs.Sub(Ecs.Position(em, sw), Ecs.Position(em, block));
+                return Math.Abs(Ecs.Dot(d, ex)) > Math.Abs(Ecs.Dot(d, ez));
+            }
+            catch (Exception) { return false; }
         }
         /// <summary>0.23.0: true = switch on (degrees); false = off (-1..1). Without a switch (old prefab) returns the default.</summary>
         public static unsafe bool SwitchOn(EntityManager em, Entity sw, bool defaultValue = true)
@@ -160,6 +194,9 @@ namespace CrapMechanics
         }
 
         public static float ServoDegreesOf(float v) => (float)Math.Round(10f + 350f * v);
+        /// <summary>0.33.1: the suspension's stiffness hint — Hz and how far it sinks under its load.</summary>
+        static string SuspHint(float hz) => Text("SC_Suspension_Knob", "Stiffness: {0} Hz (sinks {1} cm)").Replace("{0}", hz.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture))
+                                             .Replace("{1}", JointSystem.SuspSagCm(hz).ToString("0", System.Globalization.CultureInfo.InvariantCulture));
         /// <summary>0.32.0: the MIN knob goes 0..360 degrees (0 = the servo never turns to the negative side).</summary>
         public static float ServoMinDegreesOf(float v) => (float)Math.Round(360f * v);
         /// <summary>0.32.0: the MIN knob's value that gives the same angle as the MAX knob's v (a block that never had a MIN knob stays symmetric).</summary>
@@ -206,7 +243,7 @@ namespace CrapMechanics
             j.tKnob += dt;
             // 0.19.3 (Andre: "the tooltip only shows up after I start the simulation"): like the beacon — looks for the knob again every 3 s
             // (in the garage it may switch entities without the old one dying) and rewrites the hint when the entity changes; logs once when found
-            if (j.tKnob < 3f && j.tKnob >= 0.1f && FocusUnknownOn(j.block, j.knob, j.knobMin)) j.tKnob = 3f;   // 0.32.1: the pointer is on a knob of this block we do not know
+            if (j.tKnob < 3f && j.tKnob >= 0.1f && FocusUnknownOn(j.block, j.knob, j.knobMin, j.knobSpeed)) j.tKnob = 3f;   // 0.32.1: the pointer is on a knob of this block we do not know
             if (!Ecs.Alive(em, j.knob) || j.tKnob >= 3f)
             {
                 if (j.tKnob < 3f && !Ecs.Alive(em, j.knob)) { if (j.tKnob < 0.5f) return; }
@@ -221,11 +258,17 @@ namespace CrapMechanics
             if (Ecs.IsNull(j.knob)) return;
             float v = ReadValue(em, j.knob); if (float.IsNaN(v)) return;
             v = Persist(em, j.knob, j.block, v);   // 0.19.15: value stored by SCGuid (the game doesn't save a generic block's knob in the BP)
-            if (j.kind == Kind.Bearing)
+            if (j.susp)
+            {
+                // 0.33.1: the suspension's knob = spring stiffness
+                float hz = JointSystem.SuspFreqOf(v); j.suspHz = hz; int key = 500000 + (int)Math.Round(hz * 10f);
+                if (key != j.knobHint) { j.knobHint = key; Hint(em, j.knob, SuspHint(hz)); if (DetailedLogKnob) ModLog.Info(j.name + " " + j.block.Index + ": stiffness knob " + hz.ToString("F1") + " Hz"); }
+            }
+            else if (j.kind == Kind.Bearing)
             {
                 int g = (int)ServoDegreesOf(v); j.servoDegrees = g;
                 if (g != j.knobHint) { j.knobHint = g; Hint(em, j.knob, Text(j.spin ? "SC_GyroBearing_KnobServo" : "SC_Bearing_KnobServo", j.spin ? "Offset max: +{0}°" : "Servo max: +{0}°").Replace("{0}", g.ToString())); if (DetailedLogKnob) ModLog.Info(j.name + " " + j.block.Index + ": servo knob " + g + " degrees"); }
-                StepMin(em, j, v);
+                StepMin(em, j, v); StepSpeed(em, j);
             }
             else
             {
@@ -251,6 +294,23 @@ namespace CrapMechanics
             v = Persist(em, j.knobMin, j.block, v, "min", MinSeedOf(vMax));
             int g = (int)ServoMinDegreesOf(v); j.servoMinDegrees = g;
             if (g != j.knobMinHint) { j.knobMinHint = g; Hint(em, j.knobMin, MinHint(j.spin, g)); if (DetailedLogKnob) ModLog.Info(j.name + " " + j.block.Index + ": servo MIN knob " + g + " degrees"); }
+        }
+
+        /// <summary>0.32.10: the bearing's SPEED knob, in the simulation (looked up with the MAX knob's 3 s cycle). None (older bundle) = the config.</summary>
+        static void StepSpeed(EntityManager em, Joint j)
+        {
+            if (!Ecs.Alive(em, j.knobSpeed) || j.tKnob == 0f)
+            {
+                var k = FindSpeed(em, j.block);
+                if (Ecs.IsNull(k)) { j.knobSpeed = k; j.speedKnob = 0f; return; }
+                if (k.Index != j.knobSpeed.Index || k.Version != j.knobSpeed.Version) { j.knobSpeed = k; j.knobSpeedHint = int.MinValue; }
+            }
+            if (Ecs.IsNull(j.knobSpeed)) return;
+            float v = ReadValue(em, j.knobSpeed); if (float.IsNaN(v)) return;
+            v = Persist(em, j.knobSpeed, j.block, v, "spd");
+            float sp = SpeedOf(v); int key = SpeedKey(sp);
+            if (sp != j.speedKnob) { j.speedKnob = sp; if (DetailedLogKnob) ModLog.Info(j.name + " " + j.block.Index + ": servo SPEED knob " + (sp > 0f ? sp.ToString("F1") + " rad/s" : "= the config (" + JointSystem.ServoSpeed.ToString("F1") + " rad/s)")); }
+            if (key != j.knobSpeedHint) { j.knobSpeedHint = key; Hint(em, j.knobSpeed, SpeedHint(sp)); }
         }
 
         // ---------------------------------------------------------------- 0.19.15 (Andre: "the knobs only update the tooltip during the
@@ -378,8 +438,10 @@ namespace CrapMechanics
         // 0.20.1: the scan of ALL actionables (BlockOfActionable + SCPrefab of each) only every 1 s; every 0.1 s it reads only the knobs
         // already known to belong to a block of ours (the 0.1 s step on a big ship scanned hundreds of the game's buttons)
         static readonly System.Collections.Generic.Dictionary<long, (Entity block, bool bearing, bool spin, float stroke)> knobsMod = new System.Collections.Generic.Dictionary<long, (Entity, bool, bool, float)>();
+        static readonly System.Collections.Generic.Dictionary<long, Entity> speedKnobsMod = new System.Collections.Generic.Dictionary<long, Entity>();   // 0.32.10
         static readonly System.Collections.Generic.Dictionary<long, (Entity block, bool spin)> minKnobsMod = new System.Collections.Generic.Dictionary<long, (Entity, bool)>();   // 0.32.0
         static readonly System.Collections.Generic.Dictionary<long, Entity> switchesMod = new System.Collections.Generic.Dictionary<long, Entity>();   // 0.23.1: angle output switch
+        static readonly System.Collections.Generic.Dictionary<long, (Entity block, string name)> inSwitchesMod = new System.Collections.Generic.Dictionary<long, (Entity, string)>();   // 0.33.0: the bearings' input switch
         static float tMap = 9f, tLast = -1f;
         public static unsafe void GarageStep(EntityManager em)
         {
@@ -387,7 +449,7 @@ namespace CrapMechanics
             float now = UnityEngine.Time.unscaledTime; tMap += tLast < 0f ? 9f : now - tLast; tLast = now;
             if (tMap >= 1f)
             {
-                tMap = 0f; knobsMod.Clear(); minKnobsMod.Clear(); switchesMod.Clear(); turretKnobs.Clear(); turretTmp.Clear(); turretBlock.Clear();
+                tMap = 0f; knobsMod.Clear(); minKnobsMod.Clear(); speedKnobsMod.Clear(); switchesMod.Clear(); inSwitchesMod.Clear(); turretKnobs.Clear(); turretTmp.Clear(); turretBlock.Clear();
                 ModLog.Trace("knobs: listing the world's actionables");
                 Entity[] knobs; try { knobs = BeaconIcon.AllActionables(em); } catch (Exception) { return; }
                 ModLog.Trace("knobs: " + knobs.Length + " actionable(s) to look at");
@@ -408,10 +470,15 @@ namespace CrapMechanics
                     if (JointSystem.KindFromHash(h, out var kx, out var sx, out _) && (kx == Kind.Pilot || (kx == Kind.Gyro && sx == 0f)))
                     { if (kx == Kind.Pilot) JointSystem.PilotTrack(block); else JointSystem.GyroTrack(block); continue; }
                     if (!JointSystem.BlockWithKnob(h, out _, out var bearing, out var spin, out var strokeP)) continue;
+                    // 0.33.0: the bearing's INPUT switch (bottom inputs / side input) — its own list, hint and stored value
+                    if (bearing && tiToggle.Value != 0 && Ecs.HasC(em, kn, tiToggle) && IsSideSwitch(em, block, kn))
+                    { JointSystem.KindFromHash(h, out _, out _, out var bname); inSwitchesMod[Ecs.K(kn)] = (block, bname); continue; }
                     // 0.23.1 (Andre: "the bearing's switch has the wrong text"): the bearing has TWO actionables — the angle output
                     // switch landed here and took the knob's hint and stored value. Now it goes to its own list.
                     if (tiToggle.Value != 0 && Ecs.HasC(em, kn, tiToggle)) { switchesMod[Ecs.K(kn)] = block; continue; }
-                    if (bearing && IsMinKnob(em, block, kn)) { minKnobsMod[Ecs.K(kn)] = (block, spin); continue; }   // 0.32.0
+                    int role = bearing ? Role(em, block, kn) : 0;
+                    if (role == 1) { minKnobsMod[Ecs.K(kn)] = (block, spin); continue; }   // 0.32.0
+                    if (role == 2) { speedKnobsMod[Ecs.K(kn)] = block; continue; }          // 0.32.10
                     knobsMod[Ecs.K(kn)] = (block, bearing, spin, strokeP);
                 }
             }
@@ -425,7 +492,12 @@ namespace CrapMechanics
                 float v = ReadValue(em, kn); if (float.IsNaN(v)) continue;
                 v = Persist(em, kn, block, v);
                 long k = Ecs.K(kn); garageHint.TryGetValue(k, out var before);
-                if (bearing)
+                if (!bearing && JointSystem.IsSuspBlock(em, block))
+                {
+                    float hz = JointSystem.SuspFreqOf(v); int key = 500000 + (int)Math.Round(hz * 10f);
+                    if (key != before) { garageHint[k] = key; Hint(em, kn, SuspHint(hz)); }
+                }
+                else if (bearing)
                 {
                     int g = (int)ServoDegreesOf(v);
                     if (g != before) { garageHint[k] = g; Hint(em, kn, Text(spin ? "SC_GyroBearing_KnobServo" : "SC_Bearing_KnobServo", spin ? "Offset max: +{0}°" : "Servo max: +{0}°").Replace("{0}", g.ToString())); }
@@ -448,6 +520,17 @@ namespace CrapMechanics
                 v = Persist(em, kn, block, v, "min", float.IsNaN(vMax) ? float.NaN : MinSeedOf(vMax));
                 int g = (int)ServoMinDegreesOf(v); long k = Ecs.K(kn); garageHint.TryGetValue(k, out var before);
                 if (before != g + 2000) { garageHint[k] = g + 2000; Hint(em, kn, MinHint(kv.Value.spin, g)); }
+            }
+            // 0.32.10: the bearings' SPEED knobs
+            foreach (var kv in speedKnobsMod)
+            {
+                var kn = Ecs.OfKey(kv.Key); var block = kv.Value;
+                if (!Ecs.Alive(em, kn) || !Ecs.Alive(em, block)) continue;
+                if (JointSystem.HasJoint(block)) continue;
+                float v = ReadValue(em, kn); if (float.IsNaN(v)) continue;
+                v = Persist(em, kn, block, v, "spd");
+                int key = SpeedKey(SpeedOf(v)) + 300000; long k = Ecs.K(kn); garageHint.TryGetValue(k, out var before);
+                if (before != key) { garageHint[k] = key; Hint(em, kn, SpeedHint(SpeedOf(v))); }
             }
             foreach (var kv in turretKnobs)
             {
@@ -473,6 +556,19 @@ namespace CrapMechanics
                 if (!garageHint.TryGetValue(k, out var before) || before != wants)
                 { garageHint[k] = wants; Hint(em, sw, Text(degrees ? "SC_Bearing_SwitchDegrees" : "SC_Bearing_SwitchNorm", degrees ? "Angle out: degrees" : "Angle out: -1..1")); }
             }
+            // 0.33.0: the bearings' input switch — which side takes the servo signal; JointInputs closes the other side's ports and slides the lids
+            foreach (var kv in inSwitchesMod)
+            {
+                var sw = Ecs.OfKey(kv.Key); var block = kv.Value.block;
+                if (!Ecs.Alive(em, sw) || !Ecs.Alive(em, block)) continue;
+                float v = ReadValue(em, sw); if (float.IsNaN(v)) continue;
+                v = Persist(em, sw, block, v, "inp");
+                bool side = !(v < 0.5f); long k = Ecs.K(sw); int wants = side ? 11 : 12;
+                if (!garageHint.TryGetValue(k, out var before) || before != wants)
+                { garageHint[k] = wants; Hint(em, sw, Text(side ? "SC_Bearing_InputSide" : "SC_Bearing_InputBottom", side ? "Input: side port" : "Input: bottom ports")); }
+                try { JointInputs.Apply(em, block, kv.Value.name, side); } catch (Exception ex) { if (inWarn++ < 5) ModLog.Warn("bearing inputs: block " + block.Index + ": " + ex.Message); }
+            }
+            try { JointInputs.Flush(em); } catch (Exception ex) { if (inWarn++ < 5) ModLog.Warn("bearing inputs (cable update): " + ex.Message); }
             ModLog.Trace("knobs: switches done");
             if (garageHint.Count > 4096) garageHint.Clear();
         }
@@ -494,7 +590,8 @@ namespace CrapMechanics
                 if (turretLogged.Add(kv.Key)) ModLog.Info("turret seat " + block.Index + ": limit knobs = entities " + list[0].kn.Index + " (turn), " + list[1].kn.Index + " (up), " + list[2].kn.Index + " (down); x " + list[0].x.ToString("F2") + " / " + list[1].x.ToString("F2") + " / " + list[2].x.ToString("F2"));
             }
         }
-        public static void Forget() { applied.Clear(); garageHint.Clear(); knobsMod.Clear(); minKnobsMod.Clear(); switchesMod.Clear(); turretKnobs.Clear(); turretLogged.Clear(); tMap = 9f; }
+        static int inWarn;
+        public static void Forget() { JointInputs.Forget(); inSwitchesMod.Clear(); applied.Clear(); garageHint.Clear(); knobsMod.Clear(); minKnobsMod.Clear(); speedKnobsMod.Clear(); switchesMod.Clear(); turretKnobs.Clear(); turretLogged.Clear(); tMap = 9f; }
         static string Text(string key, string defaultValue)
         {
             try { var loc = Localization._cachedInstance; if (loc != null && loc._map != null && loc._map.ContainsKey(key)) return loc._map[key]; } catch (Exception) { }

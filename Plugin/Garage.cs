@@ -127,7 +127,7 @@ namespace CrapMechanics
                 foreach (var (e, h2) in Ecs.Launched(em).mod)
                 {
                     if (e.Index == piston.Index && e.Version == piston.Version) continue;
-                    if (!JointSystem.KindFromHash(h2, out var tp2, out var stroke2, out var np2) || tp2 != Kind.Piston || !GT(em, e, out var gO)) continue;
+                    if (!JointSystem.KindFromHash(h2, out var tp2, out var stroke2, out var np2) || tp2 != Kind.Piston || JointSystem.IsSusp(np2) || !GT(em, e, out var gO)) continue;
                     if (!Aligned(gO, 0.25f * JointSystem.ScaleFromName(np2), stroke2, gEnd, out var g2, out _, out _, HalfEnd(endName)) || g2 >= bestPick - 0.002f) continue;
                     reason = "the Piston End on this axis is " + (bestPick * 100f).ToString("F0") + " cm away but only " + (g2 * 100f).ToString("F0")
                            + " cm from another piston — it belongs to that one";
@@ -151,7 +151,7 @@ namespace CrapMechanics
                 if (!Ecs.Alive(em, e)) continue;
                 if (Ecs.IsPart(em, Ecs.Parent(em, e))) continue;   // launched: the Joint takes care of it
                 if (kind == Kind.End) { if (GT(em, e, out var g)) ends.Add((e, g, HalfEnd(name))); }
-                else if (kind == Kind.Piston) { if (GT(em, e, out var g)) pst.Add((e, g, JointSystem.ScaleFromName(name), stroke, name)); }
+                else if (kind == Kind.Piston && !JointSystem.IsSusp(name)) { if (GT(em, e, out var g)) pst.Add((e, g, JointSystem.ScaleFromName(name), stroke, name)); }
             }
             seenSet.Clear();
             // piston -> aligned end (the nearest)

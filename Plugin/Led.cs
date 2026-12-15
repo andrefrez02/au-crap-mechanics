@@ -148,6 +148,15 @@ namespace CrapMechanics
             *p = new CRPRendererMemory_Color(COLORS[state], spec);
             return state;
         }
+        /// <summary>0.33.1e: any colour (HDR: above 1 glows), no blink — the Stabilizer's light ring. False when it could not be written yet.</summary>
+        public static unsafe bool PaintColor(EntityManager em, Entity led, float4 color)
+        {
+            if (!ok || !Ecs.Alive(em, led) || !Ecs.HasC(em, led, tiMem)) return false;
+            var p = (CRPRendererMemory_Color*)em.GetComponentDataRawRW(led, tiMem); if (p == null) return false;
+            (*p).Unpack(out _, out uint spec);
+            *p = new CRPRendererMemory_Color(color, spec);
+            return true;
+        }
         /// <summary>Writes the state's colour (or off in the dark half of the blink). Returns what was written (so as not to rewrite for nothing).</summary>
         public static unsafe int Paint(EntityManager em, Entity led, int state, int written)
         {

@@ -126,7 +126,7 @@ namespace CrapMechanics
                 v.controlsLogged = true; var ps = Ecs.Ports(em, j.block);
                 ModLog.Info("built-in ring: " + v.name + " " + v.block.Index + ": controls — servo knob " + (Ecs.Alive(em, j.knob) ? "entity " + j.knob.Index : "NOT found")
                     + ", angle switch " + (Ecs.Alive(em, j.swAng) ? "entity " + j.swAng.Index : "NOT found") + ", " + (ps == null ? 0 : ps.Length)
-                    + " port(s) (expected 13: 0-3 servo inputs, 4-7 pass-through, 8-11 ring, 12 angle output)");
+                    + " port(s) (expected 13 or 14: 0-3 servo inputs, 4-7 pass-through, 8-11 ring, 12 angle output, 13 side input since 0.33.0)");
             }
             if (v.planB) { Rest(em, v); return; }
             if (!v.found) return;
@@ -246,7 +246,7 @@ namespace CrapMechanics
             detail = "";
             if (!Prepare()) { detail = "CRPRendererData not available"; return false; }
             var ports = RingPorts(em, v.block, v.name);
-            if (ports == null) { var ps = Ecs.Ports(em, v.block); detail = "the prefab has " + (ps == null ? 0 : ps.Length) + " port(s), expected 13"; return false; }
+            if (ports == null) { var ps = Ecs.Ports(em, v.block); detail = "the prefab has " + (ps == null ? 0 : ps.Length) + " port(s), expected 13 or 14"; return false; }
             var pp = new float3[4];
             for (int i = 0; i < 4; i++) { if (!Ecs.HasC(em, ports[i], Ecs.tiLT)) { detail = "ring port " + (i + 1) + " has no LocalTransform"; return false; } pp[i] = Ecs.LT(em, ports[i]).Position; }
             var centre = new float3 { x = 0f, y = RingY, z = 0f };

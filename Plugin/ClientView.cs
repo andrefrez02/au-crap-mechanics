@@ -38,6 +38,7 @@ namespace CrapMechanics
             }
             Ecs.Pose(em, j.block, out var pB, out var rB); Ecs.Pose(em, j.cNbr, out var pN, out var rN);
             var now = math.mul(math.inverse(new RigidTransform(rB, pB)), new RigidTransform(rN, pN));   // top block in the block's space (+y = axis)
+            if (j.susp) { SuspVisual(em, j, now.pos.y - j.cRel0.pos.y); return; }   // 0.33.1
             if (j.kind == Kind.Piston)
             {
                 float extReal = j.cExtBase + (now.pos.y - j.cRel0.pos.y);

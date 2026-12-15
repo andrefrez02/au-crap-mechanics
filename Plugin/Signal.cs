@@ -134,7 +134,7 @@ namespace CrapMechanics
                 if (ps == null || ps.Length == 0 || i < 0) return false;
                 if (!SlipRings.Range(em, ps, name, out int begin, out int nl)) return false;
                 byte newVal; string role;
-                if (i < begin) { newVal = 1; role = "receiver (its port feeds the " + name + "'s input)"; }
+                if (i < begin || i == SlipRings.SideInputIndex(em, ps, name)) { newVal = 1; role = "receiver (its port feeds the " + name + "'s input)"; }   // 0.33.0: + the side input (last port)
                 else if (i >= begin + nl) { newVal = 0; role = "sender (the " + name + "'s output feeds its port)"; }
                 else return false;   // pass-through port: the direction depends on the other side, can't be stated
                 var w = (byte*)em.GetComponentDataRawRW(port, Ecs.tiPort); if (w == null) return false;
@@ -195,7 +195,7 @@ namespace CrapMechanics
                 var sb = new System.Text.StringBuilder(" of block ").Append(d.Index).Append(' ').Append(name ?? "(a game block)");
                 sb.Append(" [port ").Append(i).Append(" of ").Append(ps == null ? 0 : ps.Length).Append(']');
                 if (name != null && ps != null && SlipRings.Range(em, ps, name, out int begin, out int nl))
-                    sb.Append(i < begin ? " = an input of ours" : i >= begin + nl ? " = an output of ours" : " = a pass-through of ours");
+                    sb.Append(i < begin || i == SlipRings.SideInputIndex(em, ps, name) ? " = an input of ours" : i >= begin + nl ? " = an output of ours" : " = a pass-through of ours");
                 return sb.ToString();
             }
             catch (Exception) { return ""; }

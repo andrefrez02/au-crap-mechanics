@@ -41,10 +41,21 @@ namespace CrapMechanics
         {
             begin = 0; n = NPassThrough(name);
             if (n == 0 || ps == null || ps.Length < n) return false;
+            int tail = SideInputIndex(em, ps, name) >= 0 ? 1 : 0;   // 0.33.0: the bearings' side input comes after the angle output
             int ns = 0;   // 0.32.0: up to NOutputs trailing outputs (an older prefab has fewer, or none)
-            while (ns < NOutputs(name) && ps.Length > n + ns && Ecs.Port(em, ps[ps.Length - 1 - ns], out var tf, out _, out _) && tf == Ecs.PortOutput) ns++;
-            begin = ps.Length - n - ns;
+            while (ns < NOutputs(name) && ps.Length > n + ns + tail && Ecs.Port(em, ps[ps.Length - 1 - tail - ns], out var tf, out _, out _) && tf == Ecs.PortOutput) ns++;
+            begin = ps.Length - n - ns - tail;
             return begin >= 0;
+        }
+        /// <summary>0.33.0: index of a bearing's SIDE input in its port list, or -1. It was added as the LAST port (after the angle output) so
+        /// that no index of an older blueprint moves; a list that has it ends "..., output, input", one that does not ends with the output
+        /// (0.23.0+) or with a pass-through port after another non-output (0.22.x).</summary>
+        public static int SideInputIndex(EntityManager em, Entity[] ps, string name)
+        {
+            if (ps == null || ps.Length < 3 || NOutputs(name) != 1 || name.StartsWith("SC_TurretSeat")) return -1;
+            if (!Ecs.Port(em, ps[ps.Length - 1], out var last, out _, out _) || last == Ecs.PortOutput) return -1;
+            if (!Ecs.Port(em, ps[ps.Length - 2], out var prev, out _, out _) || prev != Ecs.PortOutput) return -1;
+            return ps.Length - 1;
         }
         /// <summary>Is the port one of the block's pass-through ones (by its index in the prefab)? JointSystem (servo) and Axes (shaft) ignore these.</summary>
         public static bool IsPassThrough(EntityManager em, Entity owner, Entity port, string name)

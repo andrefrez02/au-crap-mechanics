@@ -335,8 +335,35 @@ BEARING_PANEL_S = {1.0: (-0.0625, 0.345), 0.5: (-0.010, 0.190)}
 # signal of -1 turns; the old knob is the MAX side, signal +1). Bearing: on the +Z panel between the LED and the max knob (seen from outside,
 # +X on the left: output, LED, MIN, MAX, switch). Mini: the +Z panel is full, so it goes on the -X face (+X in the M version), centred on the
 # base. The plugin tells the two knobs apart by position (Knobs.IsMinKnob).
+# 0.32.10: the SPEED knob (this bearing's own servo speed; 0 = the config's), on the +X face (-X in the M version), centred in z. The plugin
+# tells it from the others by position (Knobs.Role).
+BEARING_SPEED_Y = {1.0: -0.16, 0.5: -0.0625}
 BEARING_KNOB_MIN = (-0.042, -0.16)
-MINI_KNOB_MIN_YZ = (-0.0625, 0.0)
+MINI_KNOB_MIN_YZ = (-0.0625, -0.0625)   # 0.33.0: off the centre (was z 0) — the -X face's other cell is the side input
+# 0.33.0 (a player, via Andre: "shift the connection ports to the side"; Andre: "a switch that opens the back ports or the side one ... the
+# port that is not open closes"): ONE more servo input on the -X face, an input SWITCH on the +X face next to the SPEED knob (down = the
+# bottom inputs, up = the side input) and two lids the plugin slides over the closed side (JointInputs.cs).
+BEARING_SPEED_Z = -0.0625               # the SPEED knob moves off the centre (was z 0): the switch takes the other half
+BEARING_INSW = {1.0: (-0.16, 0.0625), 0.5: (-0.0625, 0.0625)}   # (y, z) of the input switch on the +X face
+LID_HIDE = 0.03                         # how far inside the block an open port's lid waits (behind the pocket's bottom, 2 cm deep)
+def port_lid(m, axis_v, sign, at=(0.0, 0.0, 0.0)):
+    """0.33.0: cap over a closed port — an octagon a little wider than the port's frame, 0.8 mm proud of the face (the plug's top is level
+    with the face) and 3.2 mm into the pocket, with a dark dot in the middle. `at` = the port's point on the face, in the lid's own space."""
+    c = list(at); c[axis_v] += sign * -0.0012
+    m.cylinder(axis_v, c, 0.056, 0.004, MEDIUM, n=8, rot0=math.pi / 8, chamfer=0.0006)
+    t = list(at); t[axis_v] += sign * 0.0008
+    screw_hole(m, t, axis_v, sign, 0.013)
+def switch_side(c, pos, axis_v, scl=1.0, sfx="SwitchIn"):
+    """0.33.0: switch_panel on a +-X face (axis_v = +1 face +X / -1 face -X): the rod is modeled along X (out of the face) and the prefab
+    tilts it in Z — down = off, up = on."""
+    x, y, z = pos
+    lu, lv = 0.055 * scl, 0.034 * scl
+    c.box(*sorted((x - axis_v * 0.004 * scl, x + axis_v * 0.0008)), y - lv / 2, y + lv / 2, z - lu / 2, z + lu / 2, DARK)
+    c.box(*sorted((x - axis_v * 0.007 * scl, x + axis_v * 0.0004)), y - lv / 2 + 0.006 * scl, y + lv / 2 - 0.006 * scl, z - lu / 2 + 0.006 * scl, z + lu / 2 - 0.006 * scl, BLACK)
+    sw = Mesh()
+    sw.box(*sorted((axis_v * 0.004 * scl, axis_v * 0.019 * scl)), -0.0055 * scl, 0.0055 * scl, -0.009 * scl, 0.009 * scl, LIGHT)
+    sw.box(*sorted((-axis_v * 0.002 * scl, axis_v * 0.006 * scl)), -0.008 * scl, 0.008 * scl, -0.011 * scl, 0.011 * scl, MEDIUM)
+    return (sfx, sw, (x, y, z), (1, 1, 1), (0, 0, 0))
 def knob_side(c, pos, axis_v, r=0.02, h=0.016, sfx="KnobMin"):
     """0.32.0: knob_panel on a +-X face (axis_v = +1 face +X / -1 face -X). The game turns it in X (_rotationMin (-150,0,0) / _rotationMax
     (150,0,0)); the pointer line is up (+Y) in the middle of the travel, like knob_panel's."""
@@ -393,6 +420,8 @@ def bearing(ports=None, spin=False, s=1.0, ring=False):
     # tall: the pocket (11.2 cm) is cut at the top of the base — the plug sticks out a bit, out of the track's way.
     rec_zn = ports_on_face(c, ports, 2, -1, -h, frame=s >= 1)
     rec_zp = ports_on_face(c, ports, 2, 1, h, frame=s >= 1)   # 0.23.0: angle output on the knob's face
+    # 0.33.0: the side input, on the -X face (only the base's own ports: the ring plate's +-X ports are drawn by slip_ring())
+    rec_xn = ports_on_face(c, [q for q in (ports or []) if q[0][1] < 0], 0, -1, -h, frame=s >= 1)
     side = [centered_recess(-0.16 * s, 0, 0.09 * s, 0.32 * s, 0.006 * s, PAINT, DARK, [centered_recess(-0.16 * s, z * s, 0.05 * s, 0.02 * s, 0.012 * s, BLACK, DARK) for z in (-0.1, -0.05, 0, 0.05, 0.1)])]
     # 0.22.0: on the mini the base rises from -0.04 to -0.025 (the side port's plug, 7 cm, fits inside) and the track gets 2 cm
     # 0.22.2 (Andre: "make the mini bearing's base just a little taller"): on the mini the base goes up to y 0 (the side port's pocket, down to -0.0065, fits
@@ -401,8 +430,17 @@ def bearing(ports=None, spin=False, s=1.0, ring=False):
     y0d = -0.01 * s if s >= 1 else 0.004
     # 0.32.0: on the mini the -X face gets the panel of the MIN knob instead of the vents
     side_mx = side if s >= 1 else [centered_recess(MINI_KNOB_MIN_YZ[0], MINI_KNOB_MIN_YZ[1], 0.075, 0.075, 0.006 * s, PAINT, DARK)]
+    # 0.33.0: with the side input the bearing's -X vents shrink to the half the port leaves free (3 slots); the mini's MIN knob shares the face
+    if rec_xn and s >= 1: side_mx = rec_xn + [centered_recess(-0.16, -0.0925, 0.09, 0.125, 0.006, PAINT, DARK, [centered_recess(-0.16, z, 0.05, 0.02, 0.012, BLACK, DARK) for z in (-0.1325, -0.0925, -0.0525)])]
+    elif rec_xn: side_mx = rec_xn + side_mx
+    # 0.32.10 (a player, via Andre: "the bearing settings should be on it"): the +X face gets the SPEED knob's panel — on the bearing the vent panel
+    # keeps its two outer slots, on the mini a square panel like the MIN knob's on the other side
+    sy_ = BEARING_SPEED_Y[s]
+    # 0.33.0: one panel for the SPEED knob (z -0.0625) and the input switch (z +0.0625); on the bearing the two outer vent slots stay
+    side_px = ([centered_recess(sy_, 0, 0.09, 0.32, 0.006, PAINT, DARK, [centered_recess(sy_, z, 0.05, 0.02, 0.012, BLACK, DARK) for z in (-0.135, 0.135)])] if s >= 1
+               else [centered_recess(sy_, 0.0, 0.075, 0.2, 0.006 * s, PAINT, DARK)])
     p.chamfered_box(-h, h, -h, base_top, -h, h, PAINT, top=0.015 * s, base=0.006 * s, vert=0.015 * s,
-                      recesses={"-y": rec_y, "+x": side, "-x": side_mx,
+                      recesses={"-y": rec_y, "+x": side_px, "-x": side_mx,
                                 "+z": rec_zp + [centered_recess(BEARING_PANEL_S[s][0], -0.16 * s, BEARING_PANEL_S[s][1], 0.09 * s, 0.006 * s, PAINT, DARK)],
                                 "-z": rec_zn})
     # track: dark outer ring, inner ring, balls in the middle (from the top of the base to the disc: y -0.08..-0.01 on the bearing; -0.025..-0.005 on the mini)
@@ -452,9 +490,21 @@ def bearing(ports=None, spin=False, s=1.0, ring=False):
     # 0.32.0: the MIN knob (after the switch: the extras before it keep their order)
     if s >= 1: extras_.append(knob_panel(c, (BEARING_KNOB_MIN[0], BEARING_KNOB_MIN[1], h - 0.006 * s), 1, sfx="KnobMin"))
     else: extras_.append(knob_side(c, (-(h - 0.006 * s), MINI_KNOB_MIN_YZ[0], MINI_KNOB_MIN_YZ[1]), -1))
+    extras_.append(knob_side(c, (h - 0.006 * s, BEARING_SPEED_Y[s], BEARING_SPEED_Z), 1, sfx="KnobSpeed"))   # 0.32.10: the SPEED knob (+X face; before the ring extras)
+    # 0.33.0: the input switch (+X face) and the two lids. LidSide rests CLOSED on the side input (the switch starts on the bottom inputs);
+    # LidDown — one cap per bottom input — rests hidden LID_HIDE inside the block. The plugin slides them (JointInputs.cs).
+    side_in = [q for q in (ports or []) if q[1] == 1 and q[0][1] < 0]
+    if side_in:
+        extras_.append(switch_side(c, (h - 0.006 * s, BEARING_INSW[s][0], BEARING_INSW[s][1]), 1, 1.0 if s >= 1 else 0.85))
+        lid = Mesh(); port_lid(lid, 0, -1)
+        extras_.append(("LidSide", lid, (-h, side_in[0][0][1], side_in[0][0][2]), (1, 1, 1)))
+        down = Mesh()
+        for q in ports:
+            if q[1] == 3: port_lid(down, 1, -1, (q[0][0], 0.0, q[0][2]))
+        extras_.append(("LidDown", down, (0.0, -h + LID_HIDE, 0.0), (1, 1, 1)))
     if ring:
         # 0.31.36: the ring plate = slip_ring() as it is, with the +-X ports brought to the plate's own space. Two extras, ALWAYS the last two.
-        rb, rp, _ = slip_ring([((q[0], q[1] - BEARING_RING_Y, q[2]), d, t) for q, d, t in (ports or []) if d in (0, 1)], 0.5)
+        rb, rp, _ = slip_ring([((q[0], q[1] - BEARING_RING_Y, q[2]), d, t) for q, d, t in (ports or []) if d in (0, 1) and q[1] > 0], 0.5)   # 0.33.0: q[1] > 0 = the ring plate's own ports, not the base's side input
         extras_.append(("Ring", rb, (0, BEARING_RING_Y, 0), (1, 1, 1)))
         extras_.append(("RingPaint", rp, (0, BEARING_RING_Y, 0), (1, 1, 1)))
     return c, p, extras_
@@ -1248,6 +1298,7 @@ def with_extras(mod):
     c = Mesh(); c.tris = list(body.tris)
     for ex in extras_:
         sfx, m, pos, scl = ex[:4]; rot = ex[4] if len(ex) > 4 else (0, 0, 0)
+        if (sfx or "").startswith("Glass"): continue   # 0.33.1e: the game's glass (translucent in the game) would hide what is under it here
         for a, b, cc, color in m.tris:
             c.tris.append(tuple(rot_unity(np.array(v, float) * np.array(scl, float), rot) + np.array(pos, float) for v in (a, b, cc)) + (color,))
     return c
@@ -1860,6 +1911,168 @@ def reaction_wheel(ports=None):
     return c, p, [("Flywheel", fw, (0.0, WHEEL_FLY_Y, 0.0), (1, 1, 1), (0, 0, 0))] + extras_
 
 
+# ------------------------------------------------------------------ 0.33.1 Suspension (a player via Andre: "something like a spring, for shock
+# absorption"; Andre: "a suspension, with two attachments, one at each end, very much like Scrap Mechanic's"). 0.5 m block: the base glues at
+# the bottom, the top face is loose (like the piston) and rides on an orange coil spring around a damper. The plugin (Suspension.cs) moves the
+# "Head" (top plate + damper rod) and stretches the "Coil" (PostTransformMatrix) by how far the spring is pressed. Stiffness knob on the +Z face.
+SUSP_HEAD_Y, SUSP_COIL_Y, SUSP_COIL_REST = 0.475, -0.308, 0.746   # the plugin uses the same numbers
+SUSP_BOUNDS = (0.5, 1.0, 0.5)      # 0.33.1c (Andre: "it has to be long vertically ... 4 wide and long, 8 tall"): one tall spring around the damper
+SUSP_KNOB = (0.0, -0.41)
+SPRING = (222, 112, 36, 54)
+
+
+def suspension():
+    # 0.33.1d (Andre: "better, but too square"): everything round — a round mounting flange, a round housing with ribs, a round top plate
+    c, p = Mesh(), Mesh()
+    hx, h, top = 0.25, 0.5, -0.32
+    fl = -0.47                                                              # top of the mounting flange
+    p.lathe([(0.0, -h), (0.236, -h), (0.245, -h + 0.009), (0.245, fl - 0.006), (0.236, fl), (0.0, fl)], 1, (0, 0, 0), PAINT, n=32, lids=False)   # flange
+    p.lathe([(0.0, fl), (0.196, fl), (0.208, fl + 0.012), (0.208, top - 0.014), (0.192, top), (0.0, top)], 1, (0, 0, 0), PAINT, n=32, lids=False)   # housing
+    for i in range(16):                                                     # ribs around the housing
+        a = 2 * math.pi * i / 16
+        c.cylinder_between((0.209 * math.cos(a), fl + 0.025, 0.209 * math.sin(a)), (0.209 * math.cos(a), top - 0.025, 0.209 * math.sin(a)), 0.006, DARK, n=6)
+    for i in range(8):                                                      # bolts on the flange
+        a = math.pi / 8 + i * math.pi / 4
+        c.screw((0.226 * math.cos(a), fl, 0.226 * math.sin(a)), 1, 1, 0.011, 0.006, LIGHT)
+    # the knob on a small flat boss at the front (+Z)
+    c.box(-0.06, 0.06, SUSP_KNOB[1] - 0.05, SUSP_KNOB[1] + 0.05, 0.19, hx - 0.006, PAINT)
+    c.cylinder(1, (0, top + 0.006, 0), 0.17, 0.012, MEDIUM, n=24, chamfer=0.003)      # lower spring seat
+    c.cylinder(1, (0, (top + 0.012) / 2, 0), 0.065, -(top + 0.012), DARK, n=16, chamfer=0.005)   # damper body (up to y 0)
+    c.ring(1, (0, -0.006, 0), 0.038, 0.072, 0.012, LIGHT, n=16, chamfer=0.002)
+    for yb in (-0.2, -0.1):                                                 # two bands on the damper body
+        c.ring(1, (0, yb, 0), 0.065, 0.069, 0.01, MEDIUM, n=16)
+    extras_ = [knob_panel(c, (SUSP_KNOB[0], SUSP_KNOB[1], hx - 0.006), 1)]
+    # coil: built at its real rest length, then squeezed to 1 m tall in y (the plugin's PostTransformMatrix scales it back by SUSP_COIL_REST,
+    # so the wire is round at rest)
+    coil = Mesh(); R, rw, turns, L = 0.135, 0.015, 8.0, SUSP_COIL_REST
+    n = int(turns * 20); pts = []
+    for k in range(n + 1):
+        t = k / n; a = 2 * math.pi * turns * t
+        pts.append((R * math.cos(a), rw + (L - 2 * rw) * t, R * math.sin(a)))
+    coil.tube(pts, rw, SPRING, n=8, elbows=False)
+    coil.tris = [tuple(np.array([v[0], v[1] / L, v[2]]) for v in tr[:3]) + (tr[3],) for tr in coil.tris]
+    extras_.append(("Coil", coil, (0.0, SUSP_COIL_Y, 0.0), (1, SUSP_COIL_REST, 1)))
+    # head: a round top plate (flush with the block's top face at rest) with bolts and a centre cap, the upper spring seat and the damper rod
+    hd = Mesh()
+    hd.lathe([(0.0, -0.025), (0.222, -0.025), (0.236, -0.013), (0.236, 0.013), (0.222, 0.025), (0.0, 0.025)], 1, (0, 0, 0), MEDIUM, n=32, lids=False)
+    hd.ring(1, (0, 0.0255, 0), 0.12, 0.2, 0.001, BODY, n=32)
+    hd.cylinder(1, (0, 0.0255, 0), 0.05, 0.001, DARK, n=16)
+    for i in range(6):
+        a = i * math.pi / 3
+        hd.screw((0.16 * math.cos(a), 0.025, 0.16 * math.sin(a)), 1, 1, 0.012, 0.005, LIGHT)
+    hd.cylinder(1, (0, -0.031, 0), 0.17, 0.012, MEDIUM, n=24, chamfer=0.003)
+    hd.cylinder(1, (0, -0.037 - 0.22, 0), 0.032, 0.44, METAL, n=12)
+    extras_.append(("Head", hd, (0.0, SUSP_HEAD_Y, 0.0), (1, 1, 1)))
+    return c, p, extras_
+
+
+# ------------------------------------------------------------------ 0.33.1 Stabilizer (Andre: "the Zelda stabilizer, only it uses a lot of
+# power, a big heavy block as if it had a magnetic field"; 0.33.1b: "still too small" -> 12x6x12). 1.5 x 0.75 x 1.5, glue on all 6 faces.
+# A copper toroidal coil wound with dark straps around a core column, four pylons, and on top the "Rotor" (an extra on the axis) that
+# Stabilizer.cs spins while the field is up. +Z edge, bottom row: STRENGTH input, EFFORT output, power.
+STAB_K = 1.5
+STAB_BOUNDS = (1.5, 0.75, 1.5)
+STAB_PORTS = [((-0.3125, -0.3125, 0.6875), 4, 0), ((0.0625, -0.3125, 0.6875), 4, 1), ((0.4375, -0.3125, 0.6875), 4, 2)]
+STAB_TOP = -0.175                    # top of the base plate
+STAB_DOME_Y, STAB_DOME_R = -0.135, 0.4   # the glass dome: a hemisphere on the dome floor
+STAB_GYRO_Y = 0.055                  # centre of the gimbal (GimbalOuter sits here, GimbalInner 4 mm and Rotor 8 mm above: Stabilizer.cs tells them apart by that)
+STAB_LED_Y = 0.031                   # the light ring on top of the coil ring
+STAB_DOME_SY = 0.999                 # the dome's y scale in the prefab (its mesh is that much flatter)
+STAB_TILT_MAX = 33.0                 # degrees the gimbal can lean inside the dome
+COPPER, FIELD, GOLD = (190, 104, 44, 54), (86, 200, 236, 54), (196, 150, 62, 54)
+
+
+def stabilizer(ports=None):
+    """0.33.1e (Andre: "much better model ... very sci-fi but without looking fake; too simple and silly today"; he picked sketch 1 = the
+    superconducting ring + the glass dome + the gyroscope): a ring of 12 coil segments (copper windings and dark cryostat segments, gold
+    clamps between them) around a glass dome; under the dome a compass gimbal — outer ring on two posts (turns about X), inner ring with a
+    vertical hoop (turns about Z inside the outer one) and the rotor — that Stabilizer.cs keeps LEVEL while the block leans, with the rotor
+    spinning by the effort. On the coil ring a light ring (LED material) glows with the effort. Four capacitor canisters in the corners feed
+    the ring. Extras: GimbalOuter, GimbalInner, Rotor, led_ring, GlassDome (the game's glass; not drawn in the icon)."""
+    c, p = Mesh(), Mesh()
+    k = STAB_K
+    hx, hy = STAB_BOUNDS[0] / 2, STAB_BOUNDS[1] / 2
+    top = STAB_TOP; yv = (-hy + top) / 2
+    ports = ports or STAB_PORTS
+    slots = (-0.54, -0.45, -0.36, -0.27, 0.27, 0.36, 0.45, 0.54)
+    side = lambda: [centered_recess(yv, 0, 0.1, 1.3, 0.006, PAINT, DARK, [centered_recess(yv, z, 0.06, 0.04, 0.012, BLACK, DARK) for z in slots])]
+    rec = {"+z": ports_on_face(c, ports, 2, 1, hx), "+x": side(), "-x": side(),
+           "-z": [centered_recess(0, yv, 1.3, 0.1, 0.006, PAINT, DARK, [centered_recess(x, yv, 0.04, 0.06, 0.012, BLACK, DARK) for x in slots])],
+           "-y": [centered_recess(0, 0, 1.26, 1.26, 0.012, PAINT, DARK)],
+           "+y": [centered_recess(0, 0, 1.4, 1.4, 0.006, PAINT, DARK)]}
+    p.chamfered_box(-hx, hx, -hy, top, -hx, hx, PAINT, top=0.02, base=0.01, vert=0.03, recesses=rec)
+    # ---- the coil ring: 12 segments on a cradle
+    RT, rt, ty = 0.56, 0.1, top + 0.1
+    arc = lambda r, y, a0, a1, n: [(r * math.cos(a0 + (a1 - a0) * i / n), y, r * math.sin(a0 + (a1 - a0) * i / n)) for i in range(n + 1)]
+    for i in range(12):
+        a0 = 2 * math.pi * i / 12 + 0.035; a1 = 2 * math.pi * (i + 1) / 12 - 0.035
+        if i % 2 == 0:
+            c.tube(arc(RT, ty, a0, a1, 6), rt, COPPER, n=14, elbows=False)
+            for j in range(1, 6):                                              # winding grooves
+                a = a0 + (a1 - a0) * j / 6
+                c.tube(arc(RT, ty, a - 0.006, a + 0.006, 1), rt + 0.003, DARK, n=14, elbows=False)
+        else:
+            c.tube(arc(RT, ty, a0, a1, 6), rt, DARK, n=14, elbows=False)       # cryostat segment
+            am = (a0 + a1) / 2
+            c.tube(arc(RT, ty, am - 0.05, am + 0.05, 2), rt + 0.008, MEDIUM, n=14, elbows=False)
+            c.cylinder(1, (RT * math.cos(am), ty + rt + 0.012, RT * math.sin(am)), 0.03, 0.016, LIGHT, n=10)   # service cap
+        ag = 2 * math.pi * i / 12                                              # gold clamp between two segments, on a foot
+        c.tube(arc(RT, ty, ag - 0.03, ag + 0.03, 2), rt + 0.012, GOLD, n=14, elbows=False)
+        fx, fz = RT * math.cos(ag), RT * math.sin(ag)
+        c.cylinder(1, (fx, (top + ty - rt) / 2 - 0.0, fz), 0.05, max(0.01, ty - rt - top + 0.02), MEDIUM, n=8)
+    # ---- four capacitor canisters in the corners, piped to the ring
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            px, pz = sx * 0.63, sz * 0.63
+            c.cylinder(1, (px, top + 0.11, pz), 0.075, 0.22, MEDIUM, n=14, chamfer=0.012)
+            for yb in (0.05, 0.17): c.ring(1, (px, top + yb, pz), 0.075, 0.082, 0.02, GOLD, n=14)
+            c.cylinder(1, (px, top + 0.226, pz), 0.04, 0.012, FIELD, n=12)
+            a = math.atan2(pz, px)
+            c.tube([(px, top + 0.16, pz), (px - 0.07 * math.cos(a), top + 0.16, pz - 0.07 * math.sin(a)), ((RT + rt * 0.7) * math.cos(a), ty + rt * 0.5, (RT + rt * 0.7) * math.sin(a))], 0.016, BLACK, n=6)
+    # ---- the dome floor, its rim and the two gimbal posts
+    y0 = STAB_DOME_Y; gy = STAB_GYRO_Y
+    c.cylinder(1, (0, (top + y0) / 2, 0), 0.44, y0 - top, DARK, n=32, chamfer=0.006)
+    c.ring(1, (0, y0 + 0.01, 0), STAB_DOME_R - 0.012, STAB_DOME_R + 0.02, 0.02, LIGHT, n=40)       # the dome's seat
+    for i in range(12):
+        a = 2 * math.pi * (i + 0.5) / 12
+        c.screw(((STAB_DOME_R + 0.004) * math.cos(a), y0 + 0.02, (STAB_DOME_R + 0.004) * math.sin(a)), 1, 1, 0.008, 0.004, MEDIUM)
+    c.ring(1, (0, y0 + 0.002, 0), 0.2, 0.32, 0.004, MEDIUM, n=32)                                   # floor plate rings
+    c.cylinder(1, (0, y0 + 0.004, 0), 0.08, 0.008, FIELD, n=20)
+    R1, R2, RR = 0.26, 0.215, 0.15
+    for sx in (-1, 1):
+        c.box(sx * 0.31 - 0.022, sx * 0.31 + 0.022, y0, gy + 0.03, -0.035, 0.035, MEDIUM)            # post
+        c.cylinder_between((sx * 0.29, gy, 0), (sx * 0.333, gy, 0), 0.02, GOLD, n=10)                # bearing cap
+    # ---- extras
+    circ = lambda r, axis, n=36: [((r * math.cos(2 * math.pi * i / n), 0.0, r * math.sin(2 * math.pi * i / n)) if axis == 1 else
+                                   (r * math.cos(2 * math.pi * i / n), r * math.sin(2 * math.pi * i / n), 0.0)) for i in range(n + 1)]
+    go = Mesh()                                                                 # outer gimbal: ring in XZ, pivot pins along X
+    go.tube(circ(R1, 1), 0.016, GOLD, n=8, elbows=False)
+    for sx in (-1, 1): go.cylinder_between((sx * R1, 0, 0), (sx * 0.295, 0, 0), 0.011, LIGHT, n=8)
+    gi = Mesh(); d = -0.004                                                     # inner gimbal: ring in XZ, pins along Z, a vertical hoop holding the rotor's axle
+    gi.tube([(x, y + d, z) for x, y, z in circ(R2, 1)], 0.013, LIGHT, n=8, elbows=False)
+    for sz in (-1, 1): gi.cylinder_between((0, d, sz * R2), (0, d, sz * (R1 - 0.004)), 0.01, GOLD, n=8)
+    gi.tube([(x, y + d, z) for x, y, z in circ(0.172, 2)], 0.009, LIGHT, n=6, elbows=False)
+    for sy in (-1, 1): gi.cylinder(1, (0, d + sy * 0.166, 0), 0.02, 0.018, GOLD, n=10)
+    ro = Mesh(); d = -0.008                                                     # rotor: heavy disc with a field band, axle, marks that show the spin
+    ro.cylinder(1, (0, d, 0), RR, 0.06, DARK, n=28, chamfer=0.014)
+    ro.ring(1, (0, d, 0), RR, RR + 0.008, 0.026, FIELD, n=28)
+    ro.cylinder(1, (0, d, 0), 0.016, 0.32, METAL, n=10)
+    ro.cylinder(1, (0, d, 0), 0.05, 0.084, MEDIUM, n=14, chamfer=0.008)
+    for i in range(3):
+        a = 2 * math.pi * i / 3
+        for sy in (-1, 1): ro.cylinder(1, (0.1 * math.cos(a), d + sy * 0.0303, 0.1 * math.sin(a)), 0.022, 0.0008, GOLD, n=10)
+    led = Mesh(); led.ring(1, (0, 0, 0), RT - 0.016, RT + 0.016, 0.012, LED_WHITE, n=48)
+    # 0.33.1f (Andre: "the dome follows the player instead of staying on the block"): drawn with scale 1 the game's glass came out at the
+    # world's origin (where the player is). The piston's guide bar — the same glass, and it draws in place — has a y scale that is not 1, which
+    # makes the game keep a full matrix for the renderer instead of a rotation + position pair. So the dome is modeled STAB_DOME_SY times
+    # flatter and scaled back by it in the prefab: the same shape, with a full matrix.
+    dome = Mesh(); R = STAB_DOME_R; m = 12
+    dome.lathe([(R * math.cos(math.pi / 2 * i / m), R * math.sin(math.pi / 2 * i / m) / STAB_DOME_SY) for i in range(m + 1)], 1, (0, 0, 0), LIGHT, n=36, lids=False)
+    return c, p, [("GimbalOuter", go, (0.0, gy, 0.0), (1, 1, 1), (0, 0, 0)), ("GimbalInner", gi, (0.0, gy + 0.004, 0.0), (1, 1, 1), (0, 0, 0)),
+                  ("Rotor", ro, (0.0, gy + 0.008, 0.0), (1, 1, 1), (0, 0, 0)), ("led_ring", led, (0.0, STAB_LED_Y, 0.0), (1, 1, 1)),
+                  ("GlassDome", dome, (0.0, STAB_DOME_Y + 0.02, 0.0), (1, STAB_DOME_SY, 1))]
+
+
 def models(ports_per_block):
     """ports_per_block: name -> [(pos, direction, kind)] (comes from gen_prefabs)."""
     P = lambda n: ports_per_block.get(n, [])
@@ -1878,6 +2091,7 @@ def models(ports_per_block):
     r["SC_TurretSeat"] = turret(P("SC_TurretSeat"))
     r["SC_PilotSeat"] = pilot_seat(P("SC_PilotSeat"))   # 0.32.0
     r["SC_Gyroscope"] = gyroscope(P("SC_Gyroscope")); r["SC_ReactionWheel"] = reaction_wheel(P("SC_ReactionWheel"))   # 0.32.0
+    r["SC_Suspension"] = suspension(); r["SC_Stabilizer"] = stabilizer(P("SC_Stabilizer"))   # 0.33.1
     r["SC_DriveShaft"] = axis_icon(); r["SC_Differential"] = differential(P("SC_Differential")); r["SC_ShaftReverser"] = reverser(P("SC_ShaftReverser"))
     r["SC_ShaftTransmitter"] = transmitter()   # 0.16.0
     r["SC_SingleCellBattery"] = cell(P("SC_SingleCellBattery")); r["SC_MiniElectricThruster"] = mini_thruster(); r["SC_LongRangeTransmitter"] = radio_()   # 0.18.0

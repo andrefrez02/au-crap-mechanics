@@ -40,7 +40,7 @@ namespace CrapMechanics
         /// — it stays whole (state 4) and only splits when it gets a target. Called from WaitingTop at the point where it would break the joints.</summary>
         static bool StayWhole(EntityManager em, Joint j, Entity pa, Entity nbr)
         {
-            if (!Rigid || !WholeUntilMoved || j.kind != Kind.Piston || j.withEnd || j.rail) return false;
+            if (!Rigid || !WholeUntilMoved || j.kind != Kind.Piston || j.susp || j.withEnd || j.rail) return false;
             j.neighbor = nbr; j.partA = pa; j.partB = pa; j.extBase = 0f; j.strokeBase = 0f;
             float now = 0f;
             try { Fits(em, j, out var pA, out var eA, out _, out var pB, out _, out _); now = Ecs.Dot(Ecs.Sub(pB, pA), eA); } catch (Exception) { }
