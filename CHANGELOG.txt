@@ -1,3 +1,11 @@
+Version 0.38.11
+
+Needs the new asset bundle (Modkit Build).
+Circuit Chip: the power ports are gone (they only joined each other; the power Chip Pin left the inventory, older blueprints keep it). In their place and on the other side, controls for the miniature: a LOGIC switch (off = nothing of the circuit runs in flight, the chip is only decoration), a VIEW knob (normal / only the base and the ports / only the miniature — this one needs the LOGIC off and no cable on the ports; hold E on the chip to go back to normal), YAW, PITCH and ROLL (-180 to 180 degrees, 15 degree steps), X, Y and Z (-20 to 20 cm) and SCALE ([Chip] mini_scale_min / mini_scale_max, 25 % to 200 % by default). Every control has a tooltip with its value.
+Circuit Chip: update a chip without breaking it (its knobs stay): with nothing selected, aim at a chip and press K — a circuit waiting from G + K goes into it; with nothing waiting the chip is marked, and K over a blueprint in the blueprint menu fills it from that blueprint (also with no chip marked: the blueprint waits for the next chip). In flight K is left to the ship.
+Circuit Chip: the miniature keeps only what draws it: before, its blocks were still found by the game and the mod (a miniature of a whole ship started a mission, its transmitters and slip rings ran, and the game could crash when the world unloaded). Miniatures and running circuits are removed before the world unloads. The cables are left out of the miniature ([Chip] mini_cables). With G the miniature moves with the chip; after a simulation the VIEW knob shows the chip again.
+Rubber Tiles, Ramps and Blocks: a coin-pattern tread on every face, continuous from one tile to the next. Rubber Seals: fine grooves along their length.
+
 Version 0.38.5
 
 Needs the new asset bundle (Modkit Build): the new blocks come with it.

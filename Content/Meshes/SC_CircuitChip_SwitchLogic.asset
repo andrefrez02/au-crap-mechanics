@@ -7,7 +7,7 @@ Mesh:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_Name: SC_CircuitChip_SwitchDeco
+  m_Name: SC_CircuitChip_SwitchLogic
   m_SubMeshes:
   - serializedVersion: 2
     firstByte: 0

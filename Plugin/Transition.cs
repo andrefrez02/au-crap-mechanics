@@ -39,11 +39,12 @@ namespace CrapMechanics
         }
 
         [HarmonyPrefix, HarmonyPatch(typeof(Core), nameof(Core.CleanupWorldToDefaultState))]
-        static void BeforeCleanup() { Before("Core.CleanupWorldToDefaultState"); }
+        static void BeforeCleanup() { ChipUnload(); Before("Core.CleanupWorldToDefaultState"); }
         [HarmonyPostfix, HarmonyPatch(typeof(Core), nameof(Core.CleanupWorldToDefaultState))]
         static void AfterCleanup() { After(); }
         [HarmonyPrefix, HarmonyPatch(typeof(Core), nameof(Core.ClearGame))]
-        static void BeforeClear() { Before("Core.ClearGame"); }
+        static void BeforeClear() { ChipUnload(); Before("Core.ClearGame"); }
+        static void ChipUnload() { try { if (JointSystem.EmOk) Chip.WorldUnload(JointSystem.CurrentEm); } catch (Exception ex) { ModLog.Warn("circuit chip: before the world unloads: " + ex.Message); } }   // 0.38.7
         [HarmonyPostfix, HarmonyPatch(typeof(Core), nameof(Core.ClearGame))]
         static void AfterClear() { After(); }
 

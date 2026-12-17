@@ -363,7 +363,7 @@ HULL_BLOCKS = ["SC_Bearing", "SC_GyroBearing", "SC_MotorSmall", "SC_MotorMedium"
                "SC_RubberRamp1x1", "SC_RubberRamp1x2", "SC_RubberRamp1x4", "SC_RubberRamp8x8x4", "SC_RubberRamp4x8x4", "SC_RubberRamp4x4x4"]   # 0.37.0: the ramps (one hull = the wedge)   # 0.31.36: Bearing with Slip Ring (base, track, short disc and the still core inside the ring plate; the plate turns: no hull)
 # 0.31.36: extras that are PAINTABLE renderers (gen_prefabs paint_extras) and should look it in the inventory picture: drawn in the
 # paintable's light tone instead of the body's. Only the blocks listed here; every other icon is drawn exactly as before.
-ICON_PAINT_EXTRAS = {"SC_BearingRing": ("RingPaint",), "SC_BearingArm": ("ArmPaint",)}   # 0.36.0: + the Arm Bearing's head
+ICON_PAINT_EXTRAS = {"SC_BearingRing": ("RingPaint",), "SC_BearingArm": ("ArmPaint",), "SC_CircuitChip": ("FramePaint",)}   # 0.36.0: + the Arm Bearing's head
 def _components(T):
     """T (n,3,3) -> list of index arrays of triangles connected by shared vertices (rounded to 0.01 mm)."""
     n = len(T)

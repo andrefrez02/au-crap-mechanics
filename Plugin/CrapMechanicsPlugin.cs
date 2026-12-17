@@ -28,6 +28,8 @@ namespace CrapMechanics
         public static ConfigEntry<bool> MomentumWatchCfg;   // 0.31.18
         public static ConfigEntry<bool> ChipTestCfg;   // 0.37.0
         public static ConfigEntry<string> ChipKeyCfg;   // 0.38.0
+        public static ConfigEntry<float> ChipScaleMinCfg, ChipScaleMaxCfg;   // 0.38.6
+        public static ConfigEntry<bool> ChipMiniCablesCfg;   // 0.38.11
         public static ConfigEntry<bool> SealWatchCfg, FrameSeamCfg;   // 0.31.28 seal 2
         public static ConfigEntry<bool> DebugToolsCfg; public static ConfigEntry<float> SealSolidCfg;   // 0.31.30
         public static ConfigEntry<bool> SoundSealCfg, SoundWatchCfg;   // 0.31.30 sound (SoundSeal.cs)
@@ -317,6 +319,9 @@ namespace CrapMechanics
             // 0.31.30: every [Debug] bind is here, in one group, the master switch first (the in-game menu lists the settings in bind order: before, Debug showed up in three places)
             DebugToolsCfg = C.Bind("Debug", "debug_tools", false, "MASTER SWITCH of the debug lines and tests below (0.31.30, Andre: 'hard to find'). false = momentum_watch, seal_watch, sound_watch, drag_watch, no_drag, power_watch, strain_watch, flight_trace, trace, perf_compare, perf_split_waits, system_timing, sound_compare and the 'performance+:' lines are all OFF, whatever each one says; true = each one does what it says. The keys (mark_error_key, circuit_dump_key) and the garage panel (thrust_balance_on_h) are not affected. Leave it false to play");
             ChipKeyCfg = C.Bind("Chip", "make_key", "K", "Circuit Chip (0.38.0): with blocks selected by the game's selection tool (G), this key turns them into a chip — the next Circuit Chip placed in the garage takes the circuit. A key name of the Input System (K, F9, Numpad5...).");
+            ChipScaleMinCfg = C.Bind("Chip", "mini_scale_min", 0.25f, new ConfigDescription("Circuit Chip (0.38.6): the SCALE knob's smallest value, times the size that fits the glass (1 = fits).", new AcceptableValueRange<float>(0.05f, 10f)));
+            ChipScaleMaxCfg = C.Bind("Chip", "mini_scale_max", 2f, new ConfigDescription("Circuit Chip (0.38.6): the SCALE knob's largest value, times the size that fits the glass (above 1 the miniature leaves the glass).", new AcceptableValueRange<float>(0.05f, 10f)));
+            ChipMiniCablesCfg = C.Bind("Chip", "mini_cables", false, "Circuit Chip (0.38.11): draw the circuit's cables in the miniature too. Off = lighter (on a big circuit most blocks are cable cells, too small to see in the glass). Takes effect when a miniature is made again (reload the blueprint).");
             ChipTestCfg = C.Bind("Debug", "chip_test", false, "(TEST ONLY, 0.37.0) Research for the circuit miniaturizer: 3 s after a launch (host only) makes four LOOSE game blocks 6 m above the ship (Constant, Condition, two Wireless Transmitters), links their ports directly and writes 10 'chip test:' lines, one per second. They touch nothing and are removed when the simulation ends. Does not need debug_tools.");
             MomentumWatchCfg = C.Bind("Debug", "momentum_watch", false, "(log only) A ship flying with no air can only have its spin changed from outside, by its thrusters: the mod's welds, the servos, the pistons and the car resting on the floor only pass momentum from one piece to another, they cannot create it. Every half second this adds up the spin momentum of every part of the vehicle and says how fast the total is drifting, and what that drift is worth as degrees per second added to the hull each second. Drifting with the thrusters off means the mod is making spin out of nothing, and the number says how much. Costs almost nothing and needs no special flight");
             SealWatchCfg = C.Bind("Debug", "seal_watch", false, "(log only) Every 2 s while you are inside a ship (on the server/host, where the game does this test), repeats the game's own 'is this room closed' test from where you stand: 54 small balls of 3.5 cm shot in all directions, the same as the game. One 'seal watch:' line says how many are blocked, how many get out, and for the ones that get out which block and which face they crossed last and how close they passed to a closed face. Use it to find where your room leaks. A sealed room writes a line only when it changes (or every 30 s). Costs a few ms every 2 s");
@@ -422,6 +427,7 @@ namespace CrapMechanics
             if (NoDragCfg != null) DragWatch.NoDrag = Dbg && V(NoDragCfg);
             if (ChipTestCfg != null) ChipTest.On = ChipTestCfg.Value;   // 0.37.0
             if (ChipKeyCfg != null && Enum.TryParse<UnityEngine.InputSystem.Key>(ChipKeyCfg.Value, true, out var ck)) Chip.MakeKey = ck;   // 0.38.0
+            if (ChipScaleMinCfg != null) Chip.ScaleMin = ChipScaleMinCfg.Value; if (ChipScaleMaxCfg != null) Chip.ScaleMax = ChipScaleMaxCfg.Value; if (ChipMiniCablesCfg != null) Chip.MiniCables = ChipMiniCablesCfg.Value;   // 0.38.6 / 0.38.11
             if (MomentumWatchCfg != null) MomentumWatch.Enabled = Dbg && V(MomentumWatchCfg);
             if (SealWatchCfg != null) SealWatch.Enabled = Dbg && V(SealWatchCfg);   // 0.31.28 seal 2
             if (SealSolidCfg != null) RubberSeal.SolidFraction = V(SealSolidCfg) / 100f;   // 0.31.30

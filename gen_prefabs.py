@@ -629,9 +629,13 @@ def blocks():
         else: r[name] = prefab(name, bb, mass, [(0, v) for _, v in faces_(bb)], [], bevel=0.01 if min(bb) < 0.2 else 0.025, categories=513, default_color=3)
     # 0.38.0 Circuit Chip (Chip.cs): 0.5 m case, glue on all faces, no ports (the circuit inside talks by wireless), mass written by the plugin
     # from the circuit it holds. Electronics + Mechanics tabs.
-    r["SC_CircuitChip"] = prefab("SC_CircuitChip", (0.5, 0.5, 0.5), 5, [(0, v) for _, v in faces_((0.5, 0.5, 0.5))], mv.CHIP_PORTS, categories=514, default_color=3,   # 0.38.3: + ports
-                                 levers={"SwitchDeco": ("switch", (0, 0, 20), (0, 0, -20), ((-0.012, 0, 0), (0, 0, 0), (0.03, 0.05, 0.05), 0))},   # 0.38.4: decoration switch (-X face, down = off)
-                                 names={"SwitchDeco": "Actionable Switch Decoration"})
+    ck = lambda default, side: ("knob", (-150, 0, 0), (150, 0, 0), (0.028, 0, default, (0.007 * side, 0, 0)))   # side knobs turn in X (like the bearings' SPEED knob)
+    clev = {"SwitchLogic": ("switch", (0, 0, 20), (0, 0, -20), ((-0.012, 0, 0), (0, 0, 0), (0.03, 0.05, 0.05), 1)),   # 0.38.6: LOGIC (-X face, up = on, on by default)
+            "KnobView": ck(0.0, -1), "KnobYaw": ck(0.5, -1), "KnobPitch": ck(0.5, -1), "KnobRoll": ck(0.5, -1),
+            "KnobX": ck(0.5, 1), "KnobY": ck(0.5, 1), "KnobZ": ck(0.5, 1), "KnobScale": ck(0.75 / 1.75, 1)}   # scale: 1.0 between 0.25 and 2.0
+    r["SC_CircuitChip"] = prefab("SC_CircuitChip", (0.5, 0.5, 0.5), 5, [(0, v) for _, v in faces_((0.5, 0.5, 0.5))], mv.CHIP_PORTS, categories=514, default_color=3,   # 0.38.3: + ports (0.38.6: no power ports)
+                                 levers=clev, names={k: "Actionable " + ("Switch Logic" if k == "SwitchLogic" else "Knob " + k[4:]) for k in clev},
+                                 paint_extras=("FramePaint",))
     # 0.38.3 Chip Pins: one cell, glue on the 5 faces without the port, the game's Knob A on top (8 / 2 positions)
     fpin = dict(faces_((0.125, 0.125, 0.125)))
     for nm, power in (("SC_ChipPin", False), ("SC_ChipPinPower", True)):

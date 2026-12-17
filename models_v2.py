@@ -1513,6 +1513,7 @@ def seal_body_boxes(s, w=None):
 # own paintables use 255 / 218 / 179 / 119 / 64 and 31 for darker details; the frames have no vertex colour = 255). The rubber uses 110
 # (about 43 % of a frame's brightness) and the glue base 72; alpha 54 = the matte of the game's rubber-like parts (TIRE, Pipe Corner Paintable).
 SEAL_PAINT, SEAL_PAINT_BASE = (110, 110, 110, 54), (72, 72, 72, 54)
+SEAL_GROOVE = (86, 86, 86, 54)   # 0.38.6: the seals' grooves
 def rubber_seal(s, w=None):
     c, p = Mesh(), Mesh()
     h = s / 2; hz = (w if w is not None else s) / 2
@@ -1525,6 +1526,14 @@ def rubber_seal(s, w=None):
         p.box(-h, h, -h + tb, h, -hz, hz, SEAL_PAINT)                           # rubber body (plain: the lips of two pieces meet flush)
     for (x0, x1), (y0, y1), (z0, z1) in seal_lip_boxes(s, w):
         p.box(x0, x1, y0, y1, z0, z1, SEAL_PAINT)                               # lip
+    # 0.38.6 (Andre: "a light texture on the seal, to match the other rubbers of the mod"): fine grooves along the length — a darker line on
+    # each side of the body and of the lip, 0.3 mm proud (the straight pieces; the corner stays plain)
+    if w is not None:
+        lh, lw = SEAL_LIP[s]
+        for sx in (-1, 1):
+            for y in (-h + tb + (s - tb) / 3, -h + tb + 2 * (s - tb) / 3):
+                p.box(*sorted((sx * h, sx * (h + 0.0003))), y - 0.0012, y + 0.0012, -hz, hz, SEAL_GROOVE)
+            p.box(*sorted((sx * lw / 2, sx * (lw / 2 + 0.0003))), h + lh * 0.45, h + lh * 0.55, -hz, hz, SEAL_GROOVE)
     return c, p, []
 
 
@@ -1583,28 +1592,64 @@ def rubber_ramp_hull(b):
     m.tri(A0, B0, C0, (120, 120, 120, 0), center=ctr); m.tri(A1, B1, C1, (120, 120, 120, 0), center=ctr)
     return m
 HULL_OVERRIDE = {name: rubber_ramp_hull(b) for name, b, ramp, _ in RUBBER if ramp}   # gen_meshes: these blocks' one collider hull
+# 0.38.6 (Andre, a photo of a coin-pattern rubber mat: "use this reference on every side"): round studs in a grid on EVERY face, two per
+# 0.125 cell each way (the grid starts at the face's corner, so it carries on from one tile to the next), RUBBER_COIN_H proud of the face;
+# the face sits that much inside the box, so nothing leaves the cell. The stud tops a touch lighter and their walls darker than the rubber,
+# so they show from afar (a 2 mm relief alone did not show in the game, 0.37.6).
+RUBBER_COIN_SP, RUBBER_COIN_R, RUBBER_COIN_H = 0.0625, 0.016, 0.002
+RUBBER_COIN_TOP, RUBBER_COIN_WALL = (122, 122, 122, 54), (70, 70, 70, 54)
+def rubber_coins(p, o, eu, ev, Lu, Lv, n, inside=None):
+    """Studs on a face: corner o (on the face), unit vectors eu / ev along it, size Lu x Lv, outward normal n; inside(u, v) = False skips a
+    stud (the triangles of a ramp)."""
+    sp, r, hgt = RUBBER_COIN_SP, RUBBER_COIN_R, RUBBER_COIN_H
+    nu, nv = int(round(Lu / sp)), int(round(Lv / sp))
+    ang = [math.pi / 6 + k * math.pi / 3 for k in range(6)]
+    for i in range(nu):
+        for j in range(nv):
+            u, v = (i + 0.5) * sp, (j + 0.5) * sp
+            if u + r > Lu + 1e-9 or v + r > Lv + 1e-9: continue
+            if inside is not None and not inside(u, v): continue
+            c = o + eu * u + ev * v
+            ring = [c + eu * (r * math.cos(t)) + ev * (r * math.sin(t)) for t in ang]
+            top = [q + n * hgt for q in ring]
+            for k in range(1, 5): p.tri(top[0], top[k], top[k + 1], RUBBER_COIN_TOP, nrm=n)
+            for k in range(6):
+                q0, q1 = ring[k], ring[(k + 1) % 6]; out = (q0 + q1) / 2 - c
+                p.quad_(q0, q1, top[(k + 1) % 6], top[k], RUBBER_COIN_WALL, nrm=out)
 def rubber_tile(b, ramp):
     c, p = Mesh(), Mesh()
     hx, hy, hz = b[0] / 2, b[1] / 2, b[2] / 2
-    r = RUBBER_FILM
-    X, Z = np.array((1.0, 0, 0)), np.array((0, 0, 1.0))
+    d = RUBBER_COIN_H
+    X, Y, Z = np.array((1.0, 0, 0)), np.array((0, 1.0, 0)), np.array((0, 0, 1.0))
     if not ramp:
-        p.box(-hx, hx, -hy + r, hy - r, -hz, hz, SEAL_PAINT)
-        rubber_marks(p, np.array((-hx, hy - r, -hz)), X, Z, b[0], b[2], np.array((0, 1.0, 0)))
-        rubber_marks(p, np.array((-hx, -hy + r, hz)), X, -Z, b[0], b[2], np.array((0, -1.0, 0)))
+        p.box(-hx + d, hx - d, -hy + d, hy - d, -hz + d, hz - d, SEAL_PAINT)
+        rubber_coins(p, np.array((-hx, hy - d, -hz)), X, Z, b[0], b[2], Y)            # top
+        rubber_coins(p, np.array((-hx, -hy + d, -hz)), X, Z, b[0], b[2], -Y)          # bottom
+        rubber_coins(p, np.array((-hx, -hy, hz - d)), X, Y, b[0], b[1], Z)            # +Z
+        rubber_coins(p, np.array((-hx, -hy, -hz + d)), X, Y, b[0], b[1], -Z)          # -Z
+        rubber_coins(p, np.array((hx - d, -hy, -hz)), Z, Y, b[2], b[1], X)            # +X
+        rubber_coins(p, np.array((-hx + d, -hy, -hz)), Z, Y, b[2], b[1], -X)          # -X
         return c, p, []
-    # the wedge: bottom raised and slope moved RUBBER_FILM inward, so the stripes on them stay inside the box
+    # the wedge, every face RUBBER_COIN_H inside the ramp's own shape (bottom -Y, back -Z, the slope, the two triangles at +-X)
     L = math.hypot(b[1], b[2]); n = np.array((0, b[2] / L, b[1] / L))
-    y0 = -hy + r
-    zf, yt = hz - r * L / b[1] - r * b[2] / b[1], hy - r * L / b[2]
+    y0, zb, xs = -hy + d, -hz + d, hx - d
+    yt = hy - d * (1 + n[2]) / n[1]                                   # top of the back, on the slope moved d inward
+    zf = -hz + (-d - n[1] * (d - 2 * hy)) / n[2]                      # front of the bottom, on the same plane
     ctr = (0, -hy / 3, -hz / 3)
-    A0, B0, C0 = (-hx, y0, -hz), (-hx, y0, zf), (-hx, yt, -hz)
-    A1, B1, C1 = (hx, y0, -hz), (hx, y0, zf), (hx, yt, -hz)
+    A0, B0, C0 = (-xs, y0, zb), (-xs, y0, zf), (-xs, yt, zb)
+    A1, B1, C1 = (xs, y0, zb), (xs, y0, zf), (xs, yt, zb)
     p.quad_(A0, A1, B1, B0, SEAL_PAINT, center=ctr); p.quad_(A0, C0, C1, A1, SEAL_PAINT, center=ctr); p.quad_(B0, B1, C1, C0, SEAL_PAINT, center=ctr)
     p.tri(A0, B0, C0, SEAL_PAINT, center=ctr); p.tri(A1, B1, C1, SEAL_PAINT, center=ctr)
-    ev = (np.array(B0, float) - np.array(C0, float)); Ls = np.linalg.norm(ev); ev = ev / Ls   # down the slope
-    rubber_marks(p, np.array(C0, float), X, ev, b[0], Ls, n)
-    rubber_marks(p, np.array((-hx, y0, zf)), X, -Z, b[0], zf + hz, np.array((0, -1.0, 0)))
+    rubber_coins(p, np.array((-hx, y0, -hz)), X, Z, b[0], zf + hz, -Y)                 # bottom
+    rubber_coins(p, np.array((-hx, -hy, zb)), X, Y, b[0], yt + hy, -Z)                 # back
+    ev = np.array(B0, float) - np.array(C0, float); Ls = np.linalg.norm(ev); ev = ev / Ls
+    rubber_coins(p, np.array((-hx, C0[1], C0[2])), X, ev, b[0], Ls, n)                 # the slope
+    # the triangles: a stud only where it is whole inside (z from the back, y from the bottom: under the line from (yt at the back) to (zf at y0))
+    def tri_in(u, v):
+        zz, yy = u, v; m = RUBBER_COIN_R + 0.002
+        return (yy + m) <= (yt + hy) * (1 - (zz + m) / (zf + hz)) + 1e-9
+    rubber_coins(p, np.array((xs, -hy, -hz)), Z, Y, zf + hz, yt + hy, X, tri_in)       # +X
+    rubber_coins(p, np.array((-xs, -hy, -hz)), Z, Y, zf + hz, yt + hy, -X, tri_in)     # -X
     return c, p, []
 
 
@@ -1620,35 +1665,42 @@ CHIP_FLOOR = -0.125   # 0.38.3: the base is exactly the bottom row of cells (the
 # cell, not the face (the game's and the other blocks' convention: Gyroscope z 0.1875 on a 0.25 face) — the game looks for the port box at
 # the cell, for the cable end and for the name shown while a cable is laid.
 CHIP_PORTS = ([((x, -0.1875, -0.1875), 5, 0) for x in (-0.1875, -0.0625, 0.0625, 0.1875)] +
-              [((x, -0.1875, 0.1875), 4, 1) for x in (-0.1875, -0.0625, 0.0625, 0.1875)] +
-              [((0.1875, -0.1875, z), 0, 2) for z in (-0.0625, 0.0625)])
-# 0.38.4 (Andre: "a switch on the block that takes away the ports, the glass and every detail, only the miniature shows"): the DECORATION
-# switch on the -X face of the base, in its own pocket after the vents (Chip.cs finds it by this position: the switch's pivot).
-CHIP_DECO_SW = (-0.244, -0.1875, 0.14)
+              [((x, -0.1875, 0.1875), 4, 1) for x in (-0.1875, -0.0625, 0.0625, 0.1875)])
+# 0.38.6 (Andre: the power ports did nothing — "take them out and add a scale knob"; "a switch that turns off all the logic of the
+# miniature, three angle knobs with the switches, and x / y / z position knobs by the ports"; the decoration switch becomes a 3-way
+# VIEW knob: normal / only the base with the ports / everything transparent): one row on each side face of the base, at the ports' height.
+#   -X: LOGIC switch (on = the circuit runs in flight), VIEW knob, YAW, PITCH, ROLL knobs (the miniature's angles, -180..180 in 15 degree steps)
+#   +X: X, Y, Z knobs (the miniature's place, -20..20 cm in 1 cm steps) and SCALE (between [Chip] mini_scale_min and max, 5 % steps)
+# Chip.cs finds each control by its pivot (these positions). The posts and the top frame are an extra paintable renderer ("FramePaint", at
+# y CHIP_FRAME_Y with the mesh that much lower) so the VIEW knob can hide them with the glass.
+CHIP_ROW_Y = -0.1875
+CHIP_LOGIC_SW = (-0.244, CHIP_ROW_Y, -0.19)
+CHIP_KNOBS_MX = [("KnobView", -0.105), ("KnobYaw", -0.02), ("KnobPitch", 0.065), ("KnobRoll", 0.15)]
+CHIP_KNOBS_PX = [("KnobX", -0.1875), ("KnobY", -0.0625), ("KnobZ", 0.0625), ("KnobScale", 0.1875)]
+CHIP_FRAME_Y = 0.002
 def circuit_chip(ports=None):
     c, p = Mesh(), Mesh()
     h = 0.25; f = CHIP_FLOOR
     ports = ports or CHIP_PORTS
-    vent = [centered_recess(-0.1875, z, 0.05, 0.02, 0.008, BLACK, DARK) for z in (-0.165, -0.115, -0.065, -0.015, 0.035)]
     p.chamfered_box(-h, h, -h, f, -h, h, PAINT, top=0.006, base=0.006, vert=0.012,
                     recesses={"-z": ports_on_face(c, ports, 2, -1, -h, frame=False), "+z": ports_on_face(c, ports, 2, 1, h, frame=False),
-                              "+x": ports_on_face(c, ports, 0, 1, h, frame=False),
-                              "-x": [centered_recess(-0.1875, -0.065, 0.08, 0.25, 0.006, PAINT, DARK, vent),
-                                     centered_recess(CHIP_DECO_SW[1], CHIP_DECO_SW[2], 0.05, 0.075, 0.006, PAINT, DARK)],
+                              "-x": [centered_recess(CHIP_LOGIC_SW[1], CHIP_LOGIC_SW[2], 0.05, 0.065, 0.006, PAINT, DARK)],
                               "-y": [centered_recess(0, 0, 0.4, 0.4, 0.008, PAINT, DARK)]})
-    for sx in (-1, 1):                                                   # corner posts and the top frame
+    fp = Mesh(); dy = -CHIP_FRAME_Y
+    for sx in (-1, 1):                                                   # corner posts and the top frame (extra "FramePaint")
         for sz in (-1, 1):
-            p.chamfered_box(sx * h - (0.035 if sx > 0 else 0), sx * h + (0.035 if sx < 0 else 0), f - 0.001, h, sz * h - (0.035 if sz > 0 else 0), sz * h + (0.035 if sz < 0 else 0), PAINT, c=0.004)
+            fp.chamfered_box(sx * h - (0.035 if sx > 0 else 0), sx * h + (0.035 if sx < 0 else 0), f - 0.001 + dy, h + dy, sz * h - (0.035 if sz > 0 else 0), sz * h + (0.035 if sz < 0 else 0), PAINT, c=0.004)
     for sz in (-1, 1):
-        p.chamfered_box(-h + 0.034, h - 0.034, h - 0.03, h, sz * h - (0.03 if sz > 0 else 0), sz * h + (0.03 if sz < 0 else 0), PAINT, c=0.004)
-        p.chamfered_box(sz * h - (0.03 if sz > 0 else 0), sz * h + (0.03 if sz < 0 else 0), h - 0.03, h, -h + 0.034, h - 0.034, PAINT, c=0.004)
-    # 0.38.1 (Andre: z-fighting at the chip; "the same problem as the glass" — the glass case drawn away from the block, like the
-    # Stabilizer's dome before 0.33.1g): the floor and the glass stop short of the posts' inner faces (they shared the plane x = 0.215),
-    # the die and its pins are gone (the miniature of the circuit stands on the floor now, Chip.cs), and the glass gets the dome's fix:
-    # a y scale of CHIP_GLASS_SY in the prefab, the mesh that much taller, so the game keeps a full matrix for it.
+        fp.chamfered_box(-h + 0.034, h - 0.034, h - 0.03 + dy, h + dy, sz * h - (0.03 if sz > 0 else 0), sz * h + (0.03 if sz < 0 else 0), PAINT, c=0.004)
+        fp.chamfered_box(sz * h - (0.03 if sz > 0 else 0), sz * h + (0.03 if sz < 0 else 0), h - 0.03 + dy, h + dy, -h + 0.034, h - 0.034, PAINT, c=0.004)
+    # 0.38.1: the floor and the glass stop short of the posts' inner faces; the glass gets the dome's fix (y scale CHIP_GLASS_SY, mesh taller)
     c.box(-0.213, 0.213, f - 0.001, f + 0.006, -0.213, 0.213, DARK)          # the floor of the case
     glass = Mesh(); glass.box(-0.2125, 0.2125, 0.0, (h - 0.03 - f) / CHIP_GLASS_SY, -0.2125, 0.2125, LIGHT)
-    return c, p, [("GlassCase", glass, (0.0, f, 0.0), (1, CHIP_GLASS_SY, 1)), switch_side(c, CHIP_DECO_SW, -1, sfx="SwitchDeco")]
+    ex = [("GlassCase", glass, (0.0, f, 0.0), (1, CHIP_GLASS_SY, 1)), switch_side(c, CHIP_LOGIC_SW, -1, sfx="SwitchLogic")]
+    ex += [knob_side(c, (-h, CHIP_ROW_Y, z), -1, sfx=n) for n, z in CHIP_KNOBS_MX]
+    ex += [knob_side(c, (h, CHIP_ROW_Y, z), 1, sfx=n) for n, z in CHIP_KNOBS_PX]
+    ex.append(("FramePaint", fp, (0.0, CHIP_FRAME_Y, 0.0), (1, 1, 1)))
+    return c, p, ex
 # 0.38.3 Chip Pins (Andre: "put the pins, and for power too"): one cell; one port on the -Z face (data in/out, or power) and the game's knob
 # on top: the data pin's 4 positions are PIN 1..4 (0.38.4: in or out by its wire — fed by the circuit = the chip's output, feeding it = the
 # chip's input), the power pin's 2 positions POWER 1 and 2. Chip.cs maps them on the chip's ports.

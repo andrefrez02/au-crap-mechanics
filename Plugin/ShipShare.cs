@@ -76,7 +76,7 @@ namespace CrapMechanics
             return f;
         }
         static string Sub(string name) { var d = Path.Combine(Root(), name); Directory.CreateDirectory(d); return d; }
-        static string BlueprintsDir() => Path.Combine(Application.persistentDataPath, "Blueprints");
+        internal static string BlueprintsDir() => Path.Combine(Application.persistentDataPath, "Blueprints");
         static string ProfilesDir() { var d = Path.Combine(BepInEx.Paths.ConfigPath, PluginInfo.PluginName, "ships"); Directory.CreateDirectory(d); return d; }
         static void EnsureFolders()
         {
@@ -493,17 +493,18 @@ namespace CrapMechanics
             if (!UIOpen()) { refreshMenu = false; return; }
             if (refreshMenu) { refreshMenu = false; RefreshMenu(); }
             try { if (ButtonsCfg == null || ButtonsCfg.Value) { UiStep(dt); HoverStep(); } } catch (Exception ex) { if (uiErr++ < 3) ModLog.Warn("share: menu buttons: " + ex); }
+            if (InputKeys.Pressed(Chip.MakeKey) && !InputKeys.Holding(Key.LeftCtrl) && !InputKeys.Holding(Key.RightCtrl)) Chip.MenuKey();   // 0.38.9: Circuit Chip from a blueprint
             ParseKey(); if (key == Key.None) return;
             if (!InputKeys.Pressed(key) || !Mod(ctrl, Key.LeftCtrl, Key.RightCtrl) || !Mod(shift, Key.LeftShift, Key.RightShift) || !Mod(alt, Key.LeftAlt, Key.RightAlt)) return;
             string fileBase = Hovered();
             if (fileBase == null) { Toast(T("SC_Share_PointAt", "Point at a blueprint with the mouse, then press {0} to export it").Replace("{0}", keyText)); return; }
             try { Export(fileBase); } catch (Exception ex) { ModLog.Warn("share: export " + fileBase + ": " + ex); Toast(T("SC_Share_ExportFailed", "Export failed: {0}").Replace("{0}", ex.Message)); }
         }
-        static bool UIOpen()
+        internal static bool UIOpen()
         {
             try { var ui = UIManager._singleton; var m = ui != null ? ui._blueprintMenu : null; return m != null && m.gameObject.activeInHierarchy; } catch (Exception) { return false; }
         }
-        static string Hovered()
+        internal static string Hovered()
         {
             try
             {
