@@ -23,6 +23,7 @@ namespace CrapMechanics
     {
         public Entity block, horizon, heading; public float tFind = 9f;
         public Entity kMount, kYaw, kPitch, kRoll; public float tKnobs = 9f; public int mount, offP, offR, offY, hM = int.MinValue, hP = int.MinValue, hR = int.MinValue, hY = int.MinValue;   // 0.32.4
+        public bool flip, hFlip;   // 0.33.2: a panel mount with the arrow pointing DOWN (the knobs' row on top)
         public bool gravity = true; public quaternion refRot; public bool refOk, inWas, noGravLog, inPart, modeLogged;
         public byte pState = 255; public float tDiag; public int nDiag; public float drawnRoll = float.NaN, drawnSlide = float.NaN, drawnHdg = float.NaN; public bool visLogged;
         public readonly float[] outs = new float[8] { float.NaN, float.NaN, float.NaN, float.NaN, float.NaN, float.NaN, float.NaN, float.NaN }; public float tOut;
@@ -71,6 +72,7 @@ namespace CrapMechanics
                     if (st != g.pState) { g.pState = st; ModLog.Info("SC_Gyroscope " + g.block.Index + ": power " + StateName(st)); }
                     if (!power) { for (int i = 0; i < 7; i++) if (i != 3) WriteOut(em, ps, i, 0f, g.outs, force); GyroVisual(em, g, false, 0f, 0f, 0f); continue; }
                     Ecs.Pose(em, g.block, out _, out var rotBlock);
+                    g.flip = GyroFlip(em, g);
                     var rot = Ecs.QMul(rotBlock, GyroMountRot(g));   // 0.32.4: the sensor's frame = the block's turned by the mount and the offsets
                     // RESET: a rising input (> 0.5)
                     bool zi = Ecs.ReadInput(em, ps[3], out var zv, out _, out _) && zv >= 0.5f;
@@ -149,7 +151,13 @@ namespace CrapMechanics
             v = ActValue(em, g.kYaw); if (!float.IsNaN(v)) g.offY = GyroOffset(Knobs.Persist(em, g.kYaw, g.block, v, "yaw"));
             v = ActValue(em, g.kPitch); if (!float.IsNaN(v)) g.offP = GyroOffset(Knobs.Persist(em, g.kPitch, g.block, v, "pitch"));
             v = ActValue(em, g.kRoll); if (!float.IsNaN(v)) g.offR = GyroOffset(Knobs.Persist(em, g.kRoll, g.block, v, "roll"));
-            if (g.mount != g.hM && !Ecs.IsNull(g.kMount)) { g.hM = g.mount; Knobs.Hint(em, g.kMount, LocText("SC_Gyroscope_Mount" + GyroMountKeys[g.mount], GyroMountText[g.mount])); }
+            g.flip = GyroFlip(em, g);
+            if ((g.mount != g.hM || g.flip != g.hFlip) && !Ecs.IsNull(g.kMount))
+            {
+                g.hM = g.mount; g.hFlip = g.flip;
+                Knobs.Hint(em, g.kMount, g.flip ? LocText("SC_Gyroscope_Mount" + GyroMountKeys[g.mount] + "Down", GyroMountText[g.mount].Replace("arrow up", "arrow down"))
+                                                : LocText("SC_Gyroscope_Mount" + GyroMountKeys[g.mount], GyroMountText[g.mount]));
+            }
             if (g.offY != g.hY && !Ecs.IsNull(g.kYaw)) { g.hY = g.offY; Knobs.Hint(em, g.kYaw, LocText("SC_Gyroscope_OffsetYaw", "Yaw offset: {0}°").Replace("{0}", Signed(g.offY))); }
             if (g.offP != g.hP && !Ecs.IsNull(g.kPitch)) { g.hP = g.offP; Knobs.Hint(em, g.kPitch, LocText("SC_Gyroscope_OffsetPitch", "Pitch offset: {0}°").Replace("{0}", Signed(g.offP))); }
             if (g.offR != g.hR && !Ecs.IsNull(g.kRoll)) { g.hR = g.offR; Knobs.Hint(em, g.kRoll, LocText("SC_Gyroscope_OffsetRoll", "Roll offset: {0}°").Replace("{0}", Signed(g.offR))); }
@@ -161,7 +169,8 @@ namespace CrapMechanics
         static quaternion GyroMountRot(GyroBlock g)
         {
             var m = GyroMounts[g.mount];
-            var q = FromBasis(m[0], m[1], m[2]);
+            // 0.33.2: on a panel with the arrow down, the same frame turned half a turn about "forward" (right and up change sign)
+            var q = g.flip ? FromBasis(Ecs.Mul(m[0], -1f), Ecs.Mul(m[1], -1f), m[2]) : FromBasis(m[0], m[1], m[2]);
             if (g.offY != 0 || g.offP != 0 || g.offR != 0)
             {
                 const float k = 0.017453292f;
@@ -169,6 +178,15 @@ namespace CrapMechanics
                 q = Ecs.QMul(q, off);
             }
             return q;
+        }
+        /// <summary>0.33.2 (Andre's ship: the Gyroscope on the console in front of the pilot with the knobs' row on top, so the arrow points
+        /// DOWN; no preset fitted that — the two panel presets assumed the arrow up — and with any of them the reading sat at pitch -90 or
+        /// upside down, where roll and yaw have no meaning and wander). For the two panel presets the arrow's direction is read from how the
+        /// block sits in its part (the part's +Y is up, as built in the garage): arrow down = this returns true.</summary>
+        static bool GyroFlip(EntityManager em, GyroBlock g)
+        {
+            if (g.mount != 1 && g.mount != 2) return false;
+            try { return Ecs.Rot(Ecs.LT(em, g.block).Rotation, Ecs.UZ).y < -0.5f; } catch (Exception) { return g.flip; }
         }
         static quaternion AboutAxis(float3 a, float ang)
         {
@@ -206,9 +224,10 @@ namespace CrapMechanics
         /// left when turning right). on = false: everything back at rest (garage, no power). Redrawn only when it moves 0.2 degree / 0.5 mm.</summary>
         static unsafe void GyroVisual(EntityManager em, GyroBlock g, bool on, float pitch, float roll, float yaw)
         {
-            float r = on ? -roll * 0.017453292f : 0f;
+            float half = g.flip ? 3.14159265f : 0f;   // 0.33.2: arrow down = the block is upside down for the pilot, so the drawing turns half a turn
+            float r = (on ? -roll * 0.017453292f : 0f) + half;
             float sl = on ? -GyroSlide * ClampF(pitch / GyroSlideDeg, -1f, 1f) : 0f;
-            float h = on ? -yaw * 0.017453292f : 0f;
+            float h = (on ? -yaw * 0.017453292f : 0f) + half;
             if (!Ecs.IsNull(g.horizon) && (float.IsNaN(g.drawnRoll) || System.Math.Abs(r - g.drawnRoll) > 0.0035f || System.Math.Abs(sl - g.drawnSlide) > 0.0005f)
                 && Ecs.Alive(em, g.horizon) && Ecs.HasC(em, g.horizon, Ecs.tiLT))
             {

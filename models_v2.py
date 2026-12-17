@@ -510,6 +510,98 @@ def bearing(ports=None, spin=False, s=1.0, ring=False):
     return c, p, extras_
 
 
+# ------------------------------------------------------------------ 0.36.0 Arm Bearing (Andre: "a new bearing, with the 'head' coming out
+# to the sides, like a T ... it is basically two bearings in one, only with a moving stem at a set angle"; his form: the stem stands upright
+# in the garage and leans towards the block's front, 4x4x4 if it fits, the pass-through ports the bearing already has, everything the
+# bearing accepts, normal + M). The BASE is the Bearing's (same ports, panels, knobs, switches, LED and lids at the same places, so the
+# plugin finds them the same way) but 2.5 cm lower. On it a yoke: two cheeks and a pedestal. The ARM — hub, post and the head (the disc and
+# cap of a bearing, a bit smaller) — is two extras at the pivot (0, ARM_PIVOT_Y, 0) that ArmBearing.cs turns about X. With the arm upright
+# the head's face is the block's top face (on the grid, to glue blocks). -X cheek: the arm's input (z +) and its angle output (z -);
+# +X cheek: the arm's MAX (z +) and MIN (z -) knobs.
+# What swings — the head and whatever is glued on it — stays at 0.19 m or more from the pivot axis along the arm; the cheeks and the
+# pedestal stay inside that, so only the base's own top edge limits a wide load (a 0.5 m block on the head reaches about 70 degrees).
+ARM_PIVOT_Y = 0.0   # 0.37.1 (Andre: "the arm bearing clipping its neighbour joint"): was 0.06, so at 90 degrees the head's face stopped 6 cm INSIDE the block's own cell and a wide load cut into the base and into whatever sat under it. At the centre the arm is 0.25 long: leaned 90 degrees the load sits exactly where it would if glued to the side face
+ARM_LEN = 0.25 - ARM_PIVOT_Y
+ARM_BASE_TOP = -0.105
+ARM_PORT_Y = 0.0625
+ARM_KNOB_Y = 0.0625
+ARM_VIS_Y = 0.004   # 0.37.1: where the two arm renderers sit (the plugin finds them by this height: at 0 they would be mistaken for the body); their meshes are modeled this much lower, so at rest the drawing is exact
+ARM_HEAD_R = 0.098   # 0.37.1: the head's radius (was 0.152): lying at 90 degrees it must stay above the base's top (ARM_BASE_TOP)
+ARM_CHEEK = (0.19, 0.155, 0.125)   # the cheeks: inner |x|, top y, half width in z
+def arm_bearing(ports=None):
+    c, p = Mesh(), Mesh()
+    h, s = 0.25, 1.0
+    base_ports = [q for q in (ports or []) if q[0][1] < 0]
+    arm_ports = [q for q in (ports or []) if q[0][1] > 0]
+    rec_y = ports_on_face(c, base_ports, 1, -1, -h)
+    rec_zn = ports_on_face(c, base_ports, 2, -1, -h)
+    rec_zp = ports_on_face(c, base_ports, 2, 1, h)
+    rec_xn = ports_on_face(c, base_ports, 0, -1, -h)
+    side = [centered_recess(-0.16, 0, 0.09, 0.32, 0.006, PAINT, DARK, [centered_recess(-0.16, z, 0.05, 0.02, 0.012, BLACK, DARK) for z in (-0.1, -0.05, 0, 0.05, 0.1)])]
+    side_mx = side
+    if rec_xn: side_mx = rec_xn + [centered_recess(-0.16, -0.0925, 0.09, 0.125, 0.006, PAINT, DARK, [centered_recess(-0.16, z, 0.05, 0.02, 0.012, BLACK, DARK) for z in (-0.1325, -0.0925, -0.0525)])]
+    sy_ = BEARING_SPEED_Y[s]
+    side_px = [centered_recess(sy_, 0, 0.09, 0.32, 0.006, PAINT, DARK, [centered_recess(sy_, z, 0.05, 0.02, 0.012, BLACK, DARK) for z in (-0.135, 0.135)])]
+    p.chamfered_box(-h, h, -h, ARM_BASE_TOP, -h, h, PAINT, top=0.005, base=0.006, vert=0.015,
+                      recesses={"-y": rec_y, "+x": side_px, "-x": side_mx,
+                                "+z": rec_zp + [centered_recess(BEARING_PANEL_S[s][0], -0.16, BEARING_PANEL_S[s][1], 0.09, 0.006, PAINT, DARK)],
+                                "-z": rec_zn})
+    # the yoke
+    xi, yt, zc = ARM_CHEEK
+    rec_arm = ports_on_face(c, arm_ports, 0, -1, -h)
+    p.chamfered_box(-h, -xi, ARM_BASE_TOP - 0.001, yt, -zc, zc, PAINT, top=0.035, base=0.0, vert=0.012, recesses={"-x": rec_arm})
+    p.chamfered_box(xi, h, ARM_BASE_TOP - 0.001, yt, -zc, zc, PAINT, top=0.035, base=0.0, vert=0.012,
+                    recesses={"+x": [centered_recess(ARM_KNOB_Y, 0, 0.075, 0.2, 0.006, PAINT, DARK)]})
+    c.chamfered_box(-xi, xi, ARM_BASE_TOP - 0.001, ARM_PIVOT_Y - 0.062, -0.085, 0.085, DARK, top=0.012, base=0.0, vert=0.01)       # pedestal under the hub
+    for zz in (-0.17, 0.17):                                                                                          # two rails on the base's top
+        c.chamfered_box(-0.2, 0.2, ARM_BASE_TOP - 0.001, ARM_BASE_TOP + 0.012, zz - 0.02, zz + 0.02, BODY, top=0.004, base=0.0, vert=0.004)
+    for sx in (-1, 1):                                                                                                # the pin's nuts, inside the cheeks
+        c.cylinder(0, (sx * (xi - 0.004), ARM_PIVOT_Y, 0), 0.036, 0.008, LIGHT, n=6)
+    extras_ = []
+    lx, ly = BEARING_LED_S[s]
+    zf = h - 0.006
+    c.ring(2, (lx, ly, zf + 0.002), 0.012, 0.02, 0.004, BLACK, n=8, rot0=math.pi / 8)
+    c.cylinder(2, (lx, ly, zf + 0.0005), 0.012, 0.001, BLACK, n=8, rot0=math.pi / 8)
+    led = Mesh(); led.cylinder(2, (0, 0, 0), 0.011, 0.016, LIGHT_COL, n=8, rot0=math.pi / 8, chamfer=0.003)
+    extras_.append(("LedA", led, (lx, ly, zf - 0.02), (1, 1, 1)))
+    kx, ky = BEARING_KNOB_S[s]
+    extras_.append(knob_panel(c, (kx, ky, h - 0.006), 1))
+    sx_, sy2 = BEARING_SWITCH_S[s]
+    extras_.append(switch_panel(c, (sx_, sy2, h - 0.006), 1, 1.0))
+    extras_.append(knob_panel(c, (BEARING_KNOB_MIN[0], BEARING_KNOB_MIN[1], h - 0.006), 1, sfx="KnobMin"))
+    extras_.append(knob_side(c, (h - 0.006, BEARING_SPEED_Y[s], BEARING_SPEED_Z), 1, sfx="KnobSpeed"))
+    side_in = [q for q in base_ports if q[1] == 1]
+    if side_in:
+        extras_.append(switch_side(c, (h - 0.006, BEARING_INSW[s][0], BEARING_INSW[s][1]), 1, 1.0))
+        lid = Mesh(); port_lid(lid, 0, -1)
+        extras_.append(("LidSide", lid, (-h, side_in[0][0][1], side_in[0][0][2]), (1, 1, 1)))
+        down = Mesh()
+        for q in base_ports:
+            if q[1] == 3: port_lid(down, 1, -1, (q[0][0], 0.0, q[0][2]))
+        extras_.append(("LidDown", down, (0.0, -h + LID_HIDE, 0.0), (1, 1, 1)))
+    # the arm's own knobs (+X cheek)
+    extras_.append(knob_side(c, (h - 0.006, ARM_KNOB_Y, 0.0625), 1, sfx="KnobArmMax"))
+    extras_.append(knob_side(c, (h - 0.006, ARM_KNOB_Y, -0.0625), 1, sfx="KnobArmMin"))
+    # the arm, in the pivot's own space (y up along the arm): ALWAYS the last two extras
+    L = ARM_LEN
+    am = Mesh()
+    am.cylinder(0, (0, 0, 0), 0.05, 2 * xi - 0.03, DARK, n=16, chamfer=0.006)                     # hub on the pin
+    for sx in (-1, 1): am.ring(0, (sx * (xi - 0.04), 0, 0), 0.05, 0.06, 0.02, MEDIUM, n=16, chamfer=0.003)
+    am.cylinder(1, (0, (0.03 + L - 0.07) / 2, 0), 0.048, L - 0.07 - 0.03, BODY, n=16, chamfer=0.004)   # post
+    am.ring(1, (0, 0.066, 0), 0.048, 0.056, 0.012, MEDIUM, n=16, chamfer=0.002)
+    am.cylinder(1, (0, L - 0.015, 0), ARM_HEAD_R, 0.03, MEDIUM, n=16, rot0=math.pi / 16, chamfer=0.008)       # cap: its top is the head's face
+    for i in range(6):
+        a = math.pi / 6 + i * math.pi / 3
+        screw_hole(am, (0.07 * math.cos(a), L, 0.07 * math.sin(a)), 1, 1, 0.011)
+    am.cylinder(1, (0, L + 0.0003, 0), 0.036, 0.0006, BODY, n=8, rot0=math.pi / 8)
+    ap = Mesh()
+    ap.lathe([(0.05, L - 0.085), (ARM_HEAD_R + 0.006, L - 0.055), (ARM_HEAD_R + 0.006, L - 0.03), (ARM_HEAD_R - 0.008, L - 0.028)], 1, (0, 0, 0), PAINT, n=16, rot0=math.pi / 16)
+    am2, ap2 = Mesh(), Mesh(); am2.merge(am, (0, -ARM_VIS_Y, 0)); ap2.merge(ap, (0, -ARM_VIS_Y, 0))
+    extras_.append(("Arm", am2, (0.0, ARM_PIVOT_Y + ARM_VIS_Y, 0.0), (1, 1, 1)))
+    extras_.append(("ArmPaint", ap2, (0.0, ARM_PIVOT_Y + ARM_VIS_Y, 0.0), (1, 1, 1)))
+    return c, p, extras_
+
+
 def spin_arrows(c, r, y, n=3, arc=50, wid=0.009, color=LIGHT):
     """0.12.14 (Andre: "make the servo/bearing thing visual"): discreet little arrows on the side of the top disc, in the direction
     the top side turns with a POSITIVE signal: counter-clockwise seen from above (from +X to +Z — in Unity, Y axis up, that's
@@ -1437,6 +1529,142 @@ def rubber_seal(s, w=None):
 
 
 
+# ------------------------------------------------------------------ 0.37.0 Rubber Tiles (2Cent via Andre, 16/12: "rubber tiles ... tipo o material
+# dos nossos wheels off road, só que com os formatos basicos do micro frame ... e os frames normal do jogo, nenhum curvado agora, tirando a
+# primeira curva simples"). Plain dark rubber (the seals' SEAL_PAINT), all paintable, a small chamfer. The grip comes from the plugin
+# (RubberTiles.cs: the offroad wheels' friction, "the highest wins"). Shapes measured on the MicroFrames (A plates one cell thick, C ramp)
+# and on the game's frames (A full, B ramp): nothing is curved in either, so "the simple curve" = the ramp (form A2).
+# (name, bounds (x, y, z), ramp, mass): mass = the frame of the same shape (form A3: micro 1.375 kg per cell, half that for the ramp;
+# the game's Frame A / Half A / Quarter A = 25 / 17 / 11, Frame B / Half B / Quarter C = 17 / 12 / 8). The big ones lie flat (0.5 m tall).
+# A ramp: full faces = bottom (-Y) and back (-Z), the slope runs from the top of the back to the front of the bottom, length along X.
+RUBBER = [("SC_RubberTile1x1", (0.125, 0.125, 0.125), False, 1.375), ("SC_RubberTile1x2", (0.125, 0.125, 0.25), False, 2.75),
+          ("SC_RubberTile1x4", (0.125, 0.125, 0.5), False, 5.5), ("SC_RubberTile2x2", (0.25, 0.125, 0.25), False, 5.5),
+          ("SC_RubberTile2x4", (0.25, 0.125, 0.5), False, 11.0), ("SC_RubberTile4x4", (0.5, 0.125, 0.5), False, 22.0),
+          ("SC_RubberRamp1x1", (0.125, 0.125, 0.125), True, 0.6875), ("SC_RubberRamp1x2", (0.25, 0.125, 0.125), True, 1.375),
+          ("SC_RubberRamp1x4", (0.5, 0.125, 0.125), True, 2.75),
+          ("SC_RubberBlock8x8x4", (1.0, 0.5, 1.0), False, 25.0), ("SC_RubberBlock4x8x4", (0.5, 0.5, 1.0), False, 17.0),
+          ("SC_RubberBlock4x4x4", (0.5, 0.5, 0.5), False, 11.0),
+          ("SC_RubberRamp8x8x4", (1.0, 0.5, 1.0), True, 17.0), ("SC_RubberRamp4x8x4", (0.5, 0.5, 1.0), True, 12.0),
+          ("SC_RubberRamp4x4x4", (0.5, 0.5, 0.5), True, 8.0)]
+def rubber_ramp_areas(b):
+    """Glue polygons of a ramp: bottom, back and the two triangles (the slope glues nothing, like the game's Frame B)."""
+    hx, hy, hz = b[0] / 2, b[1] / 2, b[2] / 2
+    return [[(hx, -hy, -hz), (-hx, -hy, -hz), (-hx, -hy, hz), (hx, -hy, hz)],
+            [(-hx, -hy, -hz), (hx, -hy, -hz), (hx, hy, -hz), (-hx, hy, -hz)],
+            [(hx, -hy, -hz), (hx, -hy, hz), (hx, hy, -hz)], [(-hx, -hy, -hz), (-hx, -hy, hz), (-hx, hy, -hz)]]
+# 0.37.8 (Andre, on the tiny relief chevrons of 0.37.6: "could not see it at all; do something like the print, on top and underneath, a
+# little mark you can see, a bit darker than the model"; his print = two zigzag stripes across the plate, each a "W" running from edge to
+# edge): the block is a plain box in the paint colour with straight sides to the edges, and on the TOP and the BOTTOM (on a ramp: the slope
+# and the bottom) one or two flat zigzag stripes a shade darker, flush with the face (the face sits RUBBER_FILM inside the box, the stripe
+# on it). Each stripe runs across the whole face and starts and ends at the same height, so tiles side by side carry it on with no break.
+# Two V's across a face of 0.5 m or more, one on a smaller face; two stripes on a face 0.25 m or more deep, one on a smaller one.
+RUBBER_FILM = 0.0005
+RUBBER_MARK = (80, 80, 80, 54)   # the stripes: a shade darker than SEAL_PAINT (110)
+def rubber_marks(p, o, eu, ev, Lu, Lv, n):
+    """Zigzag stripes on a face: corner o (on the face), unit vectors eu (along the stripes) and ev (across them), the face's size Lu x Lv,
+    outward normal n."""
+    kv = 2 if Lv >= 0.249 else 1
+    ku = 2 if Lu >= 0.499 else 1
+    slot = Lv / kv
+    A, t = min(0.2 * slot, 0.05), min(0.06 * slot, 0.016)       # how deep the V's are, how thick the stripe
+    for i in range(kv):
+        c0 = slot * (i + 0.5) + A / 2                             # the stripe's ends; the V's bottoms are A lower
+        us = [Lu * j / (2 * ku) for j in range(2 * ku + 1)]       # edge, bottom, top, bottom ... edge
+        vs = [c0 - (A if j % 2 else 0.0) for j in range(2 * ku + 1)]
+        for j in range(2 * ku):
+            P = lambda u, v: o + eu * u + ev * v
+            q = [P(us[j], vs[j] - t / 2), P(us[j + 1], vs[j + 1] - t / 2), P(us[j + 1], vs[j + 1] + t / 2), P(us[j], vs[j] + t / 2)]
+            p.quad_(q[0] + n * RUBBER_FILM, q[1] + n * RUBBER_FILM, q[2] + n * RUBBER_FILM, q[3] + n * RUBBER_FILM, RUBBER_MARK, nrm=n)
+def rubber_ramp_hull(b):
+    """The ramp's collider: the plain wedge (gen_meshes would otherwise make one hull per lug)."""
+    m = Mesh(); hx, hy, hz = b[0] / 2, b[1] / 2, b[2] / 2; ctr = (0, -hy / 3, -hz / 3)
+    A0, B0, C0, A1, B1, C1 = (-hx, -hy, -hz), (-hx, -hy, hz), (-hx, hy, -hz), (hx, -hy, -hz), (hx, -hy, hz), (hx, hy, -hz)
+    m.quad_(A0, A1, B1, B0, (120, 120, 120, 0), center=ctr); m.quad_(A0, C0, C1, A1, (120, 120, 120, 0), center=ctr); m.quad_(B0, B1, C1, C0, (120, 120, 120, 0), center=ctr)
+    m.tri(A0, B0, C0, (120, 120, 120, 0), center=ctr); m.tri(A1, B1, C1, (120, 120, 120, 0), center=ctr)
+    return m
+HULL_OVERRIDE = {name: rubber_ramp_hull(b) for name, b, ramp, _ in RUBBER if ramp}   # gen_meshes: these blocks' one collider hull
+def rubber_tile(b, ramp):
+    c, p = Mesh(), Mesh()
+    hx, hy, hz = b[0] / 2, b[1] / 2, b[2] / 2
+    r = RUBBER_FILM
+    X, Z = np.array((1.0, 0, 0)), np.array((0, 0, 1.0))
+    if not ramp:
+        p.box(-hx, hx, -hy + r, hy - r, -hz, hz, SEAL_PAINT)
+        rubber_marks(p, np.array((-hx, hy - r, -hz)), X, Z, b[0], b[2], np.array((0, 1.0, 0)))
+        rubber_marks(p, np.array((-hx, -hy + r, hz)), X, -Z, b[0], b[2], np.array((0, -1.0, 0)))
+        return c, p, []
+    # the wedge: bottom raised and slope moved RUBBER_FILM inward, so the stripes on them stay inside the box
+    L = math.hypot(b[1], b[2]); n = np.array((0, b[2] / L, b[1] / L))
+    y0 = -hy + r
+    zf, yt = hz - r * L / b[1] - r * b[2] / b[1], hy - r * L / b[2]
+    ctr = (0, -hy / 3, -hz / 3)
+    A0, B0, C0 = (-hx, y0, -hz), (-hx, y0, zf), (-hx, yt, -hz)
+    A1, B1, C1 = (hx, y0, -hz), (hx, y0, zf), (hx, yt, -hz)
+    p.quad_(A0, A1, B1, B0, SEAL_PAINT, center=ctr); p.quad_(A0, C0, C1, A1, SEAL_PAINT, center=ctr); p.quad_(B0, B1, C1, C0, SEAL_PAINT, center=ctr)
+    p.tri(A0, B0, C0, SEAL_PAINT, center=ctr); p.tri(A1, B1, C1, SEAL_PAINT, center=ctr)
+    ev = (np.array(B0, float) - np.array(C0, float)); Ls = np.linalg.norm(ev); ev = ev / Ls   # down the slope
+    rubber_marks(p, np.array(C0, float), X, ev, b[0], Ls, n)
+    rubber_marks(p, np.array((-hx, y0, zf)), X, -Z, b[0], zf + hz, np.array((0, -1.0, 0)))
+    return c, p, []
+
+
+# ------------------------------------------------------------------ 0.38.0 Circuit Chip (Andre: "a block 4x4x4 with a minified version of the
+# circuit inside"; form B6: "a glass cube, with a standard base of the mod for knobs, ports etc. if needed"). A 0.5 m case: the mod's base
+# (paint) at the bottom, four corner posts and a top frame, and a glass case between them ("GlassCase": the game's glass); the miniature
+# of the circuit stands on the floor of the case (Chip.cs).
+CHIP_FLOOR = -0.125   # 0.38.3: the base is exactly the bottom row of cells (the ports' cells)
+# 0.38.3 (Andre: "4 data inputs, 4 outputs, 2 power in or out, never two ports on the same corner"; "on the side put the two power ones
+# together"): inputs on the back (-Z), outputs on the front (+Z), the two power ports side by side in the middle of the +X face. The back and
+# front rows use the corner cells; the +X face uses only its two middle cells, so no cell holds two ports. Chip.cs reads them in this order.
+# 0.38.5 (Andre: the rings stood out of the base, "a gap", no port names, the pin did not connect): a port's position is the CENTRE of its
+# cell, not the face (the game's and the other blocks' convention: Gyroscope z 0.1875 on a 0.25 face) — the game looks for the port box at
+# the cell, for the cable end and for the name shown while a cable is laid.
+CHIP_PORTS = ([((x, -0.1875, -0.1875), 5, 0) for x in (-0.1875, -0.0625, 0.0625, 0.1875)] +
+              [((x, -0.1875, 0.1875), 4, 1) for x in (-0.1875, -0.0625, 0.0625, 0.1875)] +
+              [((0.1875, -0.1875, z), 0, 2) for z in (-0.0625, 0.0625)])
+# 0.38.4 (Andre: "a switch on the block that takes away the ports, the glass and every detail, only the miniature shows"): the DECORATION
+# switch on the -X face of the base, in its own pocket after the vents (Chip.cs finds it by this position: the switch's pivot).
+CHIP_DECO_SW = (-0.244, -0.1875, 0.14)
+def circuit_chip(ports=None):
+    c, p = Mesh(), Mesh()
+    h = 0.25; f = CHIP_FLOOR
+    ports = ports or CHIP_PORTS
+    vent = [centered_recess(-0.1875, z, 0.05, 0.02, 0.008, BLACK, DARK) for z in (-0.165, -0.115, -0.065, -0.015, 0.035)]
+    p.chamfered_box(-h, h, -h, f, -h, h, PAINT, top=0.006, base=0.006, vert=0.012,
+                    recesses={"-z": ports_on_face(c, ports, 2, -1, -h, frame=False), "+z": ports_on_face(c, ports, 2, 1, h, frame=False),
+                              "+x": ports_on_face(c, ports, 0, 1, h, frame=False),
+                              "-x": [centered_recess(-0.1875, -0.065, 0.08, 0.25, 0.006, PAINT, DARK, vent),
+                                     centered_recess(CHIP_DECO_SW[1], CHIP_DECO_SW[2], 0.05, 0.075, 0.006, PAINT, DARK)],
+                              "-y": [centered_recess(0, 0, 0.4, 0.4, 0.008, PAINT, DARK)]})
+    for sx in (-1, 1):                                                   # corner posts and the top frame
+        for sz in (-1, 1):
+            p.chamfered_box(sx * h - (0.035 if sx > 0 else 0), sx * h + (0.035 if sx < 0 else 0), f - 0.001, h, sz * h - (0.035 if sz > 0 else 0), sz * h + (0.035 if sz < 0 else 0), PAINT, c=0.004)
+    for sz in (-1, 1):
+        p.chamfered_box(-h + 0.034, h - 0.034, h - 0.03, h, sz * h - (0.03 if sz > 0 else 0), sz * h + (0.03 if sz < 0 else 0), PAINT, c=0.004)
+        p.chamfered_box(sz * h - (0.03 if sz > 0 else 0), sz * h + (0.03 if sz < 0 else 0), h - 0.03, h, -h + 0.034, h - 0.034, PAINT, c=0.004)
+    # 0.38.1 (Andre: z-fighting at the chip; "the same problem as the glass" — the glass case drawn away from the block, like the
+    # Stabilizer's dome before 0.33.1g): the floor and the glass stop short of the posts' inner faces (they shared the plane x = 0.215),
+    # the die and its pins are gone (the miniature of the circuit stands on the floor now, Chip.cs), and the glass gets the dome's fix:
+    # a y scale of CHIP_GLASS_SY in the prefab, the mesh that much taller, so the game keeps a full matrix for it.
+    c.box(-0.213, 0.213, f - 0.001, f + 0.006, -0.213, 0.213, DARK)          # the floor of the case
+    glass = Mesh(); glass.box(-0.2125, 0.2125, 0.0, (h - 0.03 - f) / CHIP_GLASS_SY, -0.2125, 0.2125, LIGHT)
+    return c, p, [("GlassCase", glass, (0.0, f, 0.0), (1, CHIP_GLASS_SY, 1)), switch_side(c, CHIP_DECO_SW, -1, sfx="SwitchDeco")]
+# 0.38.3 Chip Pins (Andre: "put the pins, and for power too"): one cell; one port on the -Z face (data in/out, or power) and the game's knob
+# on top: the data pin's 4 positions are PIN 1..4 (0.38.4: in or out by its wire — fed by the circuit = the chip's output, feeding it = the
+# chip's input), the power pin's 2 positions POWER 1 and 2. Chip.cs maps them on the chip's ports.
+PIN_KNOB = (0.0, 0.0625, 0.012)
+def chip_pin(power):
+    c, p = Mesh(), Mesh()
+    h = 0.0625
+    port = [((0.0, 0.0, 0.0), 5, 2 if power else 3)]   # 0.38.5: the cell's centre (was on the face)
+    p.chamfered_box(-h, h, -h, h, -h, h, PAINT, c=0.006, recesses={"-z": ports_on_face(c, port, 2, -1, -h, frame=False)})
+    col = (220, 60, 50, 54) if power else (64, 140, 230, 54)
+    c.box(-0.05, 0.05, h - 0.0005, h + 0.0004, -0.058, -0.04, col)          # a colour strip on top, by the port: red = power, blue = data
+    return c, p, [knob_a(PIN_KNOB, "Knob")]
+CHIP_GLASS_SY = 0.999
+GOLD_PIN = (196, 150, 62, 54)
+
+
 # ------------------------------------------------------------------ 0.32.0 remote control, delivery 1 (Andre, 22/11)
 # Remote Computer: a PC tower 0.5 (X) x 1.25 (Y) x 0.75 (Z). Narrow faces = front (+Z: power, main channel display, status LED) and
 # back (-Z: 10 rows). Big sides: +X = side panel with a frame, -X = two fan grilles. Every clickable thing is a game actionable
@@ -1918,6 +2146,7 @@ def reaction_wheel(ports=None):
 SUSP_HEAD_Y, SUSP_COIL_Y, SUSP_COIL_REST = 0.475, -0.308, 0.746   # the plugin uses the same numbers
 SUSP_BOUNDS = (0.5, 1.0, 0.5)      # 0.33.1c (Andre: "it has to be long vertically ... 4 wide and long, 8 tall"): one tall spring around the damper
 SUSP_KNOB = (0.0, -0.41)
+SUSP_SOLID_TOP = 0.2               # 0.33.3: the collider ends here (rest height of the plate 0.5 - travel 0.30); the plugin sweeps the rest
 SPRING = (222, 112, 36, 54)
 
 
@@ -1937,7 +2166,9 @@ def suspension():
     # the knob on a small flat boss at the front (+Z)
     c.box(-0.06, 0.06, SUSP_KNOB[1] - 0.05, SUSP_KNOB[1] + 0.05, 0.19, hx - 0.006, PAINT)
     c.cylinder(1, (0, top + 0.006, 0), 0.17, 0.012, MEDIUM, n=24, chamfer=0.003)      # lower spring seat
-    c.cylinder(1, (0, (top + 0.012) / 2, 0), 0.065, -(top + 0.012), DARK, n=16, chamfer=0.005)   # damper body (up to y 0)
+    # 0.35.0 (Andre: "the suspension has a z-fighting glitch"): the damper body ended at y 0, the same plane as the top of its collar —
+    # two faces in one plane flicker. The body now stops 4 mm under the collar's top
+    c.cylinder(1, (0, (top + 0.012 - 0.004) / 2, 0), 0.065, -(top + 0.012) - 0.004, DARK, n=16, chamfer=0.005)   # damper body (up to y -0.004)
     c.ring(1, (0, -0.006, 0), 0.038, 0.072, 0.012, LIGHT, n=16, chamfer=0.002)
     for yb in (-0.2, -0.1):                                                 # two bands on the damper body
         c.ring(1, (0, yb, 0), 0.065, 0.069, 0.01, MEDIUM, n=16)
@@ -1954,12 +2185,14 @@ def suspension():
     extras_.append(("Coil", coil, (0.0, SUSP_COIL_Y, 0.0), (1, SUSP_COIL_REST, 1)))
     # head: a round top plate (flush with the block's top face at rest) with bolts and a centre cap, the upper spring seat and the damper rod
     hd = Mesh()
-    hd.lathe([(0.0, -0.025), (0.222, -0.025), (0.236, -0.013), (0.236, 0.013), (0.222, 0.025), (0.0, 0.025)], 1, (0, 0, 0), MEDIUM, n=32, lids=False)
-    hd.ring(1, (0, 0.0255, 0), 0.12, 0.2, 0.001, BODY, n=32)
-    hd.cylinder(1, (0, 0.0255, 0), 0.05, 0.001, DARK, n=16)
+    # 0.35.0 (z-fighting): the coloured ring and the centre cap were 1 mm films lying on the plate (and 1.5 mm above the block's top
+    # face, inside whatever is glued there). The plate's top is now 5 mm lower and they are real 5 mm rings, flush with the top face
+    hd.lathe([(0.0, -0.025), (0.222, -0.025), (0.236, -0.013), (0.236, 0.008), (0.222, 0.020), (0.0, 0.020)], 1, (0, 0, 0), MEDIUM, n=32, lids=False)
+    hd.ring(1, (0, 0.0225, 0), 0.12, 0.2, 0.005, BODY, n=32, chamfer=0.0015)
+    hd.cylinder(1, (0, 0.0225, 0), 0.05, 0.005, DARK, n=16, chamfer=0.0015)
     for i in range(6):
         a = i * math.pi / 3
-        hd.screw((0.16 * math.cos(a), 0.025, 0.16 * math.sin(a)), 1, 1, 0.012, 0.005, LIGHT)
+        hd.screw((0.16 * math.cos(a), 0.020, 0.16 * math.sin(a)), 1, 1, 0.012, 0.005, LIGHT)
     hd.cylinder(1, (0, -0.031, 0), 0.17, 0.012, MEDIUM, n=24, chamfer=0.003)
     hd.cylinder(1, (0, -0.037 - 0.22, 0), 0.032, 0.44, METAL, n=12)
     extras_.append(("Head", hd, (0.0, SUSP_HEAD_Y, 0.0), (1, 1, 1)))
@@ -1972,7 +2205,9 @@ def suspension():
 # Stabilizer.cs spins while the field is up. +Z edge, bottom row: STRENGTH input, EFFORT output, power.
 STAB_K = 1.5
 STAB_BOUNDS = (1.5, 0.75, 1.5)
-STAB_PORTS = [((-0.3125, -0.3125, 0.6875), 4, 0), ((0.0625, -0.3125, 0.6875), 4, 1), ((0.4375, -0.3125, 0.6875), 4, 2)]
+STAB_PORTS = [((-0.3125, -0.3125, 0.6875), 4, 0), ((0.0625, -0.3125, 0.6875), 4, 1), ((0.4375, -0.3125, 0.6875), 4, 2),
+              ((-0.3125, -0.3125, -0.6875), 5, 0), ((0.0625, -0.3125, -0.6875), 5, 0), ((0.4375, -0.3125, -0.6875), 5, 0)]   # 0.37.1: PITCH target, ROLL target, HEADING (on -Z)
+STAB_SWITCH = (-0.5625, -0.275)   # 0.37.1: the HOLD HEADING switch on the -Z face (x, y); Stabilizer.cs finds it by this position
 STAB_TOP = -0.175                    # top of the base plate
 STAB_DOME_Y, STAB_DOME_R = -0.135, 0.4   # the glass dome: a hemisphere on the dome floor
 STAB_GYRO_Y = 0.055                  # centre of the gimbal (GimbalOuter sits here, GimbalInner 4 mm and Rotor 8 mm above: Stabilizer.cs tells them apart by that)
@@ -1982,7 +2217,7 @@ STAB_TILT_MAX = 33.0                 # degrees the gimbal can lean inside the do
 COPPER, FIELD, GOLD = (190, 104, 44, 54), (86, 200, 236, 54), (196, 150, 62, 54)
 
 
-def stabilizer(ports=None):
+def stabilizer(ports=None, port_frames=True):
     """0.33.1e (Andre: "much better model ... very sci-fi but without looking fake; too simple and silly today"; he picked sketch 1 = the
     superconducting ring + the glass dome + the gyroscope): a ring of 12 coil segments (copper windings and dark cryostat segments, gold
     clamps between them) around a glass dome; under the dome a compass gimbal — outer ring on two posts (turns about X), inner ring with a
@@ -1996,8 +2231,8 @@ def stabilizer(ports=None):
     ports = ports or STAB_PORTS
     slots = (-0.54, -0.45, -0.36, -0.27, 0.27, 0.36, 0.45, 0.54)
     side = lambda: [centered_recess(yv, 0, 0.1, 1.3, 0.006, PAINT, DARK, [centered_recess(yv, z, 0.06, 0.04, 0.012, BLACK, DARK) for z in slots])]
-    rec = {"+z": ports_on_face(c, ports, 2, 1, hx), "+x": side(), "-x": side(),
-           "-z": [centered_recess(0, yv, 1.3, 0.1, 0.006, PAINT, DARK, [centered_recess(x, yv, 0.04, 0.06, 0.012, BLACK, DARK) for x in slots])],
+    rec = {"+z": ports_on_face(c, ports, 2, 1, hx, frame=port_frames), "+x": side(), "-x": side(),
+           "-z": ports_on_face(c, ports, 2, -1, -hx, frame=port_frames),   # 0.37.1: the vents made room for the three target inputs and the switch
            "-y": [centered_recess(0, 0, 1.26, 1.26, 0.012, PAINT, DARK)],
            "+y": [centered_recess(0, 0, 1.4, 1.4, 0.006, PAINT, DARK)]}
     p.chamfered_box(-hx, hx, -hy, top, -hx, hx, PAINT, top=0.02, base=0.01, vert=0.03, recesses=rec)
@@ -2070,7 +2305,30 @@ def stabilizer(ports=None):
     dome.lathe([(R * math.cos(math.pi / 2 * i / m), R * math.sin(math.pi / 2 * i / m) / STAB_DOME_SY) for i in range(m + 1)], 1, (0, 0, 0), LIGHT, n=36, lids=False)
     return c, p, [("GimbalOuter", go, (0.0, gy, 0.0), (1, 1, 1), (0, 0, 0)), ("GimbalInner", gi, (0.0, gy + 0.004, 0.0), (1, 1, 1), (0, 0, 0)),
                   ("Rotor", ro, (0.0, gy + 0.008, 0.0), (1, 1, 1), (0, 0, 0)), ("led_ring", led, (0.0, STAB_LED_Y, 0.0), (1, 1, 1)),
-                  ("GlassDome", dome, (0.0, STAB_DOME_Y + 0.02, 0.0), (1, STAB_DOME_SY, 1))]
+                  ("GlassDome", dome, (0.0, STAB_DOME_Y + 0.02, 0.0), (1, STAB_DOME_SY, 1)),
+                  switch_panel(c, (STAB_SWITCH[0], STAB_SWITCH[1], -hx + 0.004), -1, sfx="SwitchHold")]   # 0.37.1: HOLD HEADING
+
+
+# 0.36.1 (Andre: "I also want a mini version of the stabilizer"): Mini Stabilizer, the Stabilizer at half size — 6x3x6 cells
+# (0.75 x 0.375 x 0.75 m). The same model scaled by 0.5, with the three ports at their REAL size: the model is built in a space twice as
+# big (ports and their pockets doubled) and then everything is halved. The base is 10 cm tall and a port's cell 12.5: the pockets are cut
+# at the base's top edge, without the frame ring (as on the Mini Bearing). The extras sit at half their height — the few-millimetre steps
+# the plugin tells the gimbal's three pieces apart by are halved too (Stabilizer.cs goes by the block's scale).
+MINI_STAB_S = 0.5
+MINI_STAB_BOUNDS = (0.75, 0.375, 0.75)
+MINI_STAB_PORTS = [((-0.1875, -0.125, 0.3125), 4, 0), ((-0.0625, -0.125, 0.3125), 4, 1), ((0.0625, -0.125, 0.3125), 4, 2),
+                   ((-0.1875, -0.125, -0.3125), 5, 0), ((-0.0625, -0.125, -0.3125), 5, 0), ((0.0625, -0.125, -0.3125), 5, 0)]   # 0.37.1
+def mini_stabilizer(ports=None):
+    global PORT_SIDE, PORT_DEPTH, PORT_RIN, PORT_RO
+    s = MINI_STAB_S
+    saved = (PORT_SIDE, PORT_DEPTH, PORT_RIN, PORT_RO)
+    PORT_SIDE, PORT_DEPTH, PORT_RIN, PORT_RO = [v / s for v in saved]
+    try: c, p, ex = stabilizer([((q[0] / s, q[1] / s, q[2] / s), d, t) for q, d, t in (ports or MINI_STAB_PORTS)], port_frames=False)
+    finally: PORT_SIDE, PORT_DEPTH, PORT_RIN, PORT_RO = saved
+    def half(m):
+        r = Mesh(); r.tris = [tuple(np.array(v, float) * s for v in tr[:3]) + (tr[3],) for tr in m.tris]; return r
+    out = [(x[0], half(x[1]), tuple(v * s for v in x[2]), x[3]) + tuple(x[4:]) for x in ex]
+    return half(c), half(p), out
 
 
 def models(ports_per_block):
@@ -2083,6 +2341,7 @@ def models(ports_per_block):
     r["SC_Bearing"] = bearing(P("SC_Bearing")); r["SC_GyroBearing"] = bearing(P("SC_GyroBearing"), spin=True)   # 0.19.14
     r["SC_MiniBearing"] = bearing(P("SC_MiniBearing"), s=0.5); r["SC_MiniGyroBearing"] = bearing(P("SC_MiniGyroBearing"), spin=True, s=0.5)   # 0.20.0
     r["SC_BearingRing"] = bearing(P("SC_BearingRing"), ring=True)   # 0.31.36: Bearing with Slip Ring (the ring plate is two extras; the plugin turns them)
+    r["SC_BearingArm"] = arm_bearing(P("SC_BearingArm"))   # 0.36.0: Arm Bearing (the arm is two extras; ArmBearing.cs turns them)
     for sfx, (be, bc) in MOTORS.items():
         r["SC_Motor" + sfx] = motor(be, False, P("SC_Motor" + sfx)); r["SC_MotorFuel" + sfx] = motor(bc, True, P("SC_MotorFuel" + sfx))
     r["SC_Recoupler"] = recoupler(P("SC_Recoupler")); r["SC_Beacon"] = beacon(P("SC_Beacon"))
@@ -2092,12 +2351,16 @@ def models(ports_per_block):
     r["SC_PilotSeat"] = pilot_seat(P("SC_PilotSeat"))   # 0.32.0
     r["SC_Gyroscope"] = gyroscope(P("SC_Gyroscope")); r["SC_ReactionWheel"] = reaction_wheel(P("SC_ReactionWheel"))   # 0.32.0
     r["SC_Suspension"] = suspension(); r["SC_Stabilizer"] = stabilizer(P("SC_Stabilizer"))   # 0.33.1
+    r["SC_MiniStabilizer"] = mini_stabilizer(P("SC_MiniStabilizer"))   # 0.36.1
     r["SC_DriveShaft"] = axis_icon(); r["SC_Differential"] = differential(P("SC_Differential")); r["SC_ShaftReverser"] = reverser(P("SC_ShaftReverser"))
     r["SC_ShaftTransmitter"] = transmitter()   # 0.16.0
     r["SC_SingleCellBattery"] = cell(P("SC_SingleCellBattery")); r["SC_MiniElectricThruster"] = mini_thruster(); r["SC_LongRangeTransmitter"] = radio_()   # 0.18.0
     r["SC_SolarPanelMini"] = mini_solar([((SOLAR_PORT_X, 0.0, -0.1875), 5, 2), ((SOLAR_PORT_X, 0.0, 0.1875), 4, 2)])   # 0.19.0; 0.22.5: a model of our own
     for name, (d, off) in WHEELS.items(): r[name] = wheel(d, off)
     for name, s, w in SEALS: r[name] = rubber_seal(s, w)   # 0.31.28
+    for name, b, ramp, _ in RUBBER: r[name] = rubber_tile(b, ramp)   # 0.37.0
+    r["SC_CircuitChip"] = circuit_chip(P("SC_CircuitChip"))   # 0.38.0
+    r["SC_ChipPin"] = chip_pin(False); r["SC_ChipPinPower"] = chip_pin(True)   # 0.38.3
     r["SC_RemoteComputer"] = remote_computer(P("SC_RemoteComputer")); r["SC_PhoneDock"] = phone_dock()   # 0.32.0: remote control (delivery 1)
     r["SC_RemoteComputer M"] = remote_computer(P("SC_RemoteComputer M"), mirrored=True)   # 0.31.36: mirrored version with a model of its own (gen_meshes: "<block> M")
     return r

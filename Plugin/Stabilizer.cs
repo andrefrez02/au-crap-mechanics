@@ -21,12 +21,18 @@ namespace CrapMechanics
     internal sealed class StabBlock
     {
         public Entity block; public byte pState = 255; public float lastOut = float.NaN; public bool pushLogged, noFieldLogged;
+        public float autoF, tAutoF = -99f, tSat, lean0, capP, tCapP = -99f; public bool autoLogged;   // 0.35.0 auto_size
+        public float scale;   // 0.36.1: 1, or 0.5 on the Mini Stabilizer (0 = not looked at yet)
+        // 0.37.1: the HOLD HEADING switch (found by its position), its state, and the heading being held (a level world direction)
+        public Entity sw; public float tSw = 9f; public bool hold, holdLogged; public int hHint = -1; public float3 href; public bool hrefX; public int refTick = -9;
         public Entity rotor, outer, inner, led; public float tFind = 9f, angle, drawn = float.NaN, ga, gb, dga, dgb; public bool visLogged; public int ledLevel = -1;   // 0.33.1e: gimbal rings, light ring
     }
 
     internal static partial class JointSystem
     {
         public static float StabTorque = 150000f, StabPower = 60f, StabFullAt = 4f;   // [Stabilizer]
+        public static float StabTargetAngle = 45f, StabTurnSpeed = 45f;   // 0.37.1: [Stabilizer] target_angle (degrees at +-1), turn_speed (degrees/s at +-1)
+        static int stabTickNo;
         static readonly Dictionary<long, StabBlock> stabs = new Dictionary<long, StabBlock>();
 
         internal static void StabTrack(Entity e)
@@ -41,7 +47,7 @@ namespace CrapMechanics
         internal static unsafe void StabTick(EntityManager em)
         {
             if (stabs.Count == 0 || !Multi.Authoritative(em)) return;
-            const float dt = 1f / 60f;
+            const float dt = 1f / 60f; stabTickNo++;
             bool grav = Gravity(em, dt, out var g); float gm = grav ? Ecs.Len(g) : 0f;
             float field = gm > 0.05f ? System.Math.Min(1.5f, gm / 9.81f) : 0f;
             List<long> dead = null;
@@ -54,6 +60,11 @@ namespace CrapMechanics
                     var part = Ecs.Parent(em, s.block);
                     if (!Ecs.IsPart(em, part)) { s.pushLogged = false; s.noFieldLogged = false; continue; }
                     var ps = Ecs.Ports(em, s.block); if (ps == null || ps.Length < 3) continue;
+                    // 0.35.0: [Physics] auto_size — the torque grows with the vehicle's mass and with what this block learnt (AutoSize.cs)
+                    float af = StabAuto(em, s.block, part, ref s.autoF, ref s.tAutoF, ref s.autoLogged);
+                    // 0.36.1: the Mini Stabilizer has a quarter of the torque and asks for a quarter of the power
+                    float mini = StabScale(em, s) < 0.75f ? 0.25f : 1f, basePower = StabPower * mini;
+                    float sT = StabTorque * mini * af, sP = AutoPower(em, ps[2], basePower, af, ref s.capP, ref s.tCapP);
                     float strength = 1f;
                     if (Ecs.ReadInput(em, ps[0], out var v0, out _, out _)) strength = ClampF(v0, 0f, 1f);
                     float effort = 0f;
@@ -65,26 +76,40 @@ namespace CrapMechanics
                         Out(em, s, ps[1], 0f); continue;
                     }
                     s.noFieldLogged = false;
-                    bool power = Ecs.HasPower(em, s.block, out var st) || StabPower <= 0f;
+                    bool power = Ecs.HasPower(em, s.block, out var st) || sP <= 0f;
                     if (st != s.pState) { s.pState = st; ModLog.Info("SC_Stabilizer " + s.block.Index + ": power " + StateName(st)); }
-                    if (!power) { Ecs.SetConsumption(em, s.block, StabPower * 0.1f); Out(em, s, ps[1], 0f); continue; }
+                    if (!power) { Ecs.SetConsumption(em, s.block, sP * 0.1f); Out(em, s, ps[1], 0f); continue; }
                     if (!Multi.MyPart(em, part)) continue;
                     var pm = (PhysicsMass*)Ecs.RO(em, part, Ecs.tiMass); var lt = (LocalTransform*)Ecs.RO(em, part, Ecs.tiLT);
                     if (!(pm->InverseInertia.x > 0f) && !(pm->InverseInertia.y > 0f) && !(pm->InverseInertia.z > 0f)) { Out(em, s, ps[1], 0f); continue; }
                     var up = Ecs.Mul(g, -1f / gm);
                     Ecs.Pose(em, s.block, out _, out var rotB);
-                    var yb = Ecs.Rot(rotB, new float3 { y = 1f });
+                    // 0.37.1 (2Cent: "maintain a position either relative to gravity, relative to a specific numerical value, or both"):
+                    // PITCH / ROLL target inputs (ports 3 and 4, -1..1 = +-[Stabilizer] target_angle). + pitch leans the top toward the
+                    // block's +Z, + roll toward its +X. Nothing connected = level, as before. What is pulled toward "up" is the direction
+                    // that, in the block's own axes, must point up for that lean.
+                    float pIn = 0f, rIn = 0f, hIn = 0f; bool six = ps.Length >= 6;
+                    if (six)
+                    {
+                        if (Ecs.ReadInput(em, ps[3], out var v3, out _, out _)) pIn = ClampF(v3, -1f, 1f);
+                        if (Ecs.ReadInput(em, ps[4], out var v4, out _, out _)) rIn = ClampF(v4, -1f, 1f);
+                        if (Ecs.ReadInput(em, ps[5], out var v5, out _, out _)) hIn = ClampF(v5, -1f, 1f);
+                    }
+                    float pa = pIn * StabTargetAngle * 0.017453292f, ra = rIn * StabTargetAngle * 0.017453292f;
+                    var dUp = new float3 { x = -(float)System.Math.Sin(ra), y = (float)(System.Math.Cos(pa) * System.Math.Cos(ra)), z = -(float)System.Math.Sin(pa) };
+                    var yb = Ecs.Rot(rotB, Ecs.Norm(dUp));
                     var cr = Ecs.Cross(yb, up); float sn = Ecs.Len(cr), cs = Ecs.Dot(yb, up);
                     var th = sn > 1e-6f ? Ecs.Mul(cr, (float)System.Math.Atan2(sn, cs) / sn) : default;        // rotation vector that takes the top to up (world)
                     var qi = Ecs.QMul(lt->Rotation, pm->InertiaOrientation);
                     var pv = (PhysicsVelocity*)em.GetComponentDataRawRW(part, Ecs.tiVel);
                     var wv = Ecs.Rot(qi, pv->Angular);                                                           // the part's spin (world)
+                    float wUp = Ecs.Dot(wv, up);
                     wv = Ecs.Sub(wv, Ecs.Mul(up, Ecs.Dot(wv, up)));                                              // the heading stays free
                     // 0.33.1f (Andre: "the stabilizer did not hold the mech", with torque 150000): the pull was sized for the part's own
                     // inertia at a fixed, gentle frequency, so a tall mech — whose weight pulls with m·g·h, far more than its torso's inertia
                     // suggests — got a small fraction of the torque and fell. Now the whole torque is in by [Stabilizer] full_at degrees of
                     // lean: stiffness = torque / (inertia x that angle), no stiffer than the 60 Hz tick can take (15 rad/s), damped 1.5x critical.
-                    float max0 = StabTorque * field * strength;
+                    float max0 = sT * field * strength;
                     float iRef = 0f; { float a = pm->InverseInertia.x, b = pm->InverseInertia.y, c2 = pm->InverseInertia.z; if (a > 0f) iRef = System.Math.Max(iRef, 1f / a); if (b > 0f) iRef = System.Math.Max(iRef, 1f / b); if (c2 > 0f) iRef = System.Math.Max(iRef, 1f / c2); }
                     float kp = iRef > 0f ? System.Math.Min(225f, max0 / (iRef * System.Math.Max(0.005f, StabFullAt * 0.017453292f))) : 0f;
                     float kd = 3f * (float)System.Math.Sqrt(kp);
@@ -95,8 +120,54 @@ namespace CrapMechanics
                     tw = Ecs.Sub(tw, Ecs.Mul(up, Ecs.Dot(tw, up)));
                     float max = max0, tm = Ecs.Len(tw);
                     if (tm > max && tm > 0f) { tw = Ecs.Mul(tw, max / tm); tm = max; }
-                    effort = StabTorque > 0f ? tm / System.Math.Max(1f, StabTorque * field) : 0f;
-                    Ecs.SetConsumption(em, s.block, StabPower * (0.1f + 0.9f * ClampF(effort, 0f, 1f)));
+                    // 0.37.1 (2Cent: "mech sometimes starts to turn in a random direction ... allow for an additional external signal"):
+                    // HOLD HEADING (the switch). The heading the block had when the hold came on is kept (a level direction, carried
+                    // along as "up" changes); the HEADING input (port 5) turns it at +-[Stabilizer] turn_speed. Levelling comes first:
+                    // the heading gets what is left of the torque.
+                    if (s.hold && six)
+                    {
+                        bool fresh = s.refTick != stabTickNo - 1;
+                        if (fresh) { var fz = Ecs.Rot(rotB, Ecs.UZ); s.hrefX = System.Math.Abs(Ecs.Dot(fz, up)) > 0.8f; }   // lying on its nose: go by +X instead
+                        var fwd = Ecs.Rot(rotB, s.hrefX ? new float3 { x = 1f } : Ecs.UZ);
+                        var fh = Ecs.Sub(fwd, Ecs.Mul(up, Ecs.Dot(fwd, up))); float fl = Ecs.Len(fh);
+                        if (fl > 0.2f)
+                        {
+                            fh = Ecs.Mul(fh, 1f / fl);
+                            if (fresh) s.href = fh;
+                            var hr = Ecs.Sub(s.href, Ecs.Mul(up, Ecs.Dot(s.href, up))); float hl = Ecs.Len(hr);
+                            if (hl < 0.2f) hr = fh; else hr = Ecs.Mul(hr, 1f / hl);
+                            if (hIn != 0f) hr = Ecs.Rot(quaternion.AxisAngle(up, -hIn * StabTurnSpeed * 0.017453292f * dt), hr);   // + = counter-clockwise seen from above, like the mod's bearings
+                            s.href = hr; s.refTick = stabTickNo;
+                            float err = (float)System.Math.Atan2(Ecs.Dot(up, Ecs.Cross(fh, hr)), Ecs.Dot(fh, hr));
+                            float kpY = System.Math.Min(kp, 36f), kdY = 2f * (float)System.Math.Sqrt(kpY);
+                            var aY = Ecs.Rot(Ecs.Inv(qi), Ecs.Mul(up, kpY * err - kdY * wUp));
+                            var tYi = new float3 { x = pm->InverseInertia.x > 0f ? aY.x / pm->InverseInertia.x : 0f, y = pm->InverseInertia.y > 0f ? aY.y / pm->InverseInertia.y : 0f, z = pm->InverseInertia.z > 0f ? aY.z / pm->InverseInertia.z : 0f };
+                            var tY = Ecs.Rot(qi, tYi);
+                            float left = (float)System.Math.Sqrt(System.Math.Max(0f, max * max - tm * tm)), ty = Ecs.Len(tY);
+                            if (ty > left && ty > 0f) tY = Ecs.Mul(tY, left / ty);
+                            tw = Ecs.Add(tw, tY); tm = Ecs.Len(tw);
+                            if (!s.holdLogged) { s.holdLogged = true; ModLog.Info("SC_Stabilizer " + s.block.Index + ": holding the heading it has now (HEADING input turns it at up to " + StabTurnSpeed.ToString("F0") + " degrees/s); levelling comes first"); }
+                        }
+                    }
+                    else s.holdLogged = false;
+                    effort = sT > 0f ? tm / System.Math.Max(1f, sT * field) : 0f;
+                    if (AutoSize.Stab)
+                    {
+                        // gave way = a whole second at full torque (signal at 1) while the lean kept growing, still short of lying down
+                        float lean = (float)System.Math.Atan2(sn, cs);
+                        if (strength >= 0.99f && max > 0f && tm >= max * 0.999f && lean > 0.26f && lean < 1.05f)
+                        {
+                            if (s.tSat <= 0f) s.lean0 = lean;
+                            s.tSat += dt;
+                            if (s.tSat >= 1f)
+                            {
+                                if (lean > s.lean0 + 0.035f) { AutoSize.Bump(em, s.block, "stab", 1.5f, 16f, "a second at full torque and the lean still grew, " + (s.lean0 * 57.29578f).ToString("F0") + " -> " + (lean * 57.29578f).ToString("F0") + " degrees"); s.tAutoF = -99f; }
+                                s.tSat = 0f;
+                            }
+                        }
+                        else s.tSat = 0f;
+                    }
+                    Ecs.SetConsumption(em, s.block, sP * (0.1f + 0.9f * ClampF(effort, 0f, 1f)));
                     if (tm > 0f)
                     {
                         var tI = Ecs.Rot(Ecs.Inv(qi), tw);
@@ -107,7 +178,7 @@ namespace CrapMechanics
                             s.pushLogged = true;
                             float mass = pm->InverseMass > 0f ? 1f / pm->InverseMass : 0f;
                             ModLog.Info("SC_Stabilizer " + s.block.Index + ": levelling part " + part.Index + " (" + mass.ToString("F0") + " kg), " + (System.Math.Atan2(sn, cs) * 57.29578).ToString("F0")
-                                + " degrees off level; field " + field.ToString("F2") + " (gravity " + gm.ToString("F1") + " m/s2) — up to " + max.ToString("F0") + " N·m, all of it by " + (kp > 0f ? max / (iRef * kp) * 57.29578f : 0f).ToString("F1") + " degrees of lean (part inertia " + iRef.ToString("F0") + " kg·m2, stiffness " + (float)System.Math.Sqrt(kp) + " rad/s); " + StabPower.ToString("F0") + " P/s at full torque");
+                                + " degrees off level; field " + field.ToString("F2") + " (gravity " + gm.ToString("F1") + " m/s2) — up to " + max.ToString("F0") + " N·m, all of it by " + (kp > 0f ? max / (iRef * kp) * 57.29578f : 0f).ToString("F1") + " degrees of lean (part inertia " + iRef.ToString("F0") + " kg·m2, stiffness " + (float)System.Math.Sqrt(kp) + " rad/s); " + sP.ToString("F0") + " P/s at full torque");
                         }
                     }
                     Out(em, s, ps[1], ClampF(effort, 0f, 1f));
@@ -138,6 +209,7 @@ namespace CrapMechanics
                 try
                 {
                     if (!Ecs.Alive(em, s.block)) continue;
+                    StabSwitch(em, s, dt);   // 0.37.1
                     s.tFind += dt;
                     if ((Ecs.IsNull(s.rotor) || Ecs.IsNull(s.outer) || Ecs.IsNull(s.inner) || Ecs.IsNull(s.led)) && s.tFind >= 1f)
                     {
@@ -147,10 +219,11 @@ namespace CrapMechanics
                             if (!Ecs.HasC(em, f, Ecs.tiLT) || Ecs.HasC(em, f, Ecs.tiPort)) continue;
                             var p = Ecs.LT(em, f).Position;
                             if (System.Math.Abs(p.x) > 1e-3f || System.Math.Abs(p.z) > 1e-3f) continue;
-                            if (System.Math.Abs(p.y - StabGyroY) < 0.0015f) s.outer = f;
-                            else if (System.Math.Abs(p.y - StabGyroY - 0.004f) < 0.0015f) s.inner = f;
-                            else if (System.Math.Abs(p.y - StabGyroY - 0.008f) < 0.0015f) s.rotor = f;
-                            else if (System.Math.Abs(p.y - StabLedY) < 0.0015f) s.led = f;
+                            float k = StabScale(em, s), tol = 0.0015f * k;   // 0.36.1: the Mini Stabilizer's pieces sit at half the heights
+                            if (System.Math.Abs(p.y - StabGyroY * k) < tol) s.outer = f;
+                            else if (System.Math.Abs(p.y - (StabGyroY + 0.004f) * k) < tol) s.inner = f;
+                            else if (System.Math.Abs(p.y - (StabGyroY + 0.008f) * k) < tol) s.rotor = f;
+                            else if (System.Math.Abs(p.y - StabLedY * k) < tol) s.led = f;
                         }
                         if (!s.visLogged) { s.visLogged = true; Led.Ready(); ModLog.Info("SC_Stabilizer " + s.block.Index + ": gimbal " + (Ecs.IsNull(s.outer) || Ecs.IsNull(s.inner) ? "NOT found" : "found") + ", rotor " + (Ecs.IsNull(s.rotor) ? "NOT found" : "found") + ", light ring " + (Ecs.IsNull(s.led) ? "NOT found" : "found")); }
                     }
@@ -183,7 +256,8 @@ namespace CrapMechanics
                         var qa = new quaternion { value = new float4 { x = (float)System.Math.Sin(s.ga * 0.5f), y = 0f, z = 0f, w = (float)System.Math.Cos(s.ga * 0.5f) } };
                         var qb = new quaternion { value = new float4 { x = 0f, y = 0f, z = (float)System.Math.Sin(s.gb * 0.5f), w = (float)System.Math.Cos(s.gb * 0.5f) } };
                         var qi = Ecs.QMul(qa, qb);
-                        Put(em, s.outer, qa, StabGyroY); Put(em, s.inner, qi, StabGyroY + 0.004f); Put(em, s.rotor, Ecs.QMul(qi, AboutY(s.angle)), StabGyroY + 0.008f);
+                        float ks = StabScale(em, s);
+                        Put(em, s.outer, qa, StabGyroY * ks); Put(em, s.inner, qi, (StabGyroY + 0.004f) * ks); Put(em, s.rotor, Ecs.QMul(qi, AboutY(s.angle)), (StabGyroY + 0.008f) * ks);
                         s.drawn = s.angle; s.dga = s.ga; s.dgb = s.gb;
                     }
                     // light ring: off without power, a dim glow with the field up, bright with the effort
@@ -196,6 +270,27 @@ namespace CrapMechanics
                 }
                 catch (Exception ex) { WarnLimited("stabilizer (drawing) " + s.block.Index + ": " + ex.Message); }
             }
+        }
+        /// <summary>0.37.1: the HOLD HEADING switch, every frame on the main thread (garage too: the hint and the stored state).</summary>
+        static readonly float3[] StabSwitchAct = { new float3 { x = -0.5625f, y = -0.275f, z = -0.746f } };   // models_v2.STAB_SWITCH
+        static readonly float3[] StabSwitchActMini = { new float3 { x = -0.28125f, y = -0.1375f, z = -0.373f } };
+        static void StabSwitch(EntityManager em, StabBlock s, float dt)
+        {
+            s.tSw += dt;
+            if (s.tSw >= 3f || (Ecs.IsNull(s.sw) && s.tSw >= 0.5f) || (s.tSw >= 0.1f && Knobs.FocusUnknownOn(s.block, s.sw, s.sw)))
+            { s.tSw = 0f; s.sw = FindActs(em, s.block, StabScale(em, s) < 0.75f ? StabSwitchActMini : StabSwitchAct)[0]; }
+            float v = ActValue(em, s.sw); if (!float.IsNaN(v)) s.hold = Knobs.Persist(em, s.sw, s.block, v, "holdh") >= 0.5f;
+            int h = s.hold ? 1 : 0;
+            if (h != s.hHint && !Ecs.IsNull(s.sw)) { s.hHint = h; Knobs.Hint(em, s.sw, s.hold ? LocText("SC_Stabilizer_HoldOn", "Heading: HELD (the HEADING input turns it)") : LocText("SC_Stabilizer_HoldOff", "Heading: free")); }
+        }
+        static bool miniStabOk; static ulong hashMiniStab;
+        /// <summary>0.36.1: 0.5 for the Mini Stabilizer (by its prefab), 1 for the Stabilizer.</summary>
+        static float StabScale(EntityManager em, StabBlock s)
+        {
+            if (s.scale > 0f) return s.scale;
+            try { if (!miniStabOk) { hashMiniStab = Ecs.HashPrefab("SC_MiniStabilizer"); miniStabOk = true; } s.scale = Ecs.Prefab(em, s.block) == hashMiniStab ? 0.5f : 1f; }
+            catch (Exception) { return 1f; }
+            return s.scale;
         }
         static unsafe void Put(EntityManager em, Entity e, quaternion q, float y)
         {

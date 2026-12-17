@@ -15,6 +15,9 @@ namespace CrapMechanics
         static readonly Dictionary<string, float> DIAMETER = new Dictionary<string, float> {
             { "SC_WheelSportsSmall", 1f }, { "SC_WheelSportsMedium", 1.5f }, { "SC_WheelSportsLarge", 2f },
             { "SC_WheelOffroadSmall", 1f }, { "SC_WheelOffroadMedium", 1.5f }, { "SC_WheelOffroadLarge", 2f } };
+        public static float TileFriction = 2.2f;   // 0.37.0: [Rubber] tile_friction (Rubber Tiles / Ramps / Blocks: the offroad wheels' grip)
+        /// <summary>0.37.0: the Rubber Tiles, Ramps and Blocks (plain blocks of the mod whose only job is the grip).</summary>
+        public static bool IsRubberTile(string name) => name != null && (name.StartsWith("SC_RubberTile") || name.StartsWith("SC_RubberRamp") || name.StartsWith("SC_RubberBlock"));
         public static float SportsFriction = 2.0f, OffroadFriction = 2.2f;   // 0.31.26 (item 13): 1.5 lost to the ground's 1.7 (Maximum policy wins)
         const int Sides = 24; const float Width = 0.5f;
 
@@ -52,6 +55,7 @@ namespace CrapMechanics
                 if (__instance == null) return;
                 var name = __instance.name;
                 if (ModLog.Tracing) ModLog.Trace("Wheels.Material " + name);
+                if (IsRubberTile(name)) { __result.Friction = TileFriction; __result.FrictionCombinePolicy = Unity.Physics.Material.CombinePolicy.Maximum; return; }   // 0.37.0
                 if (!IsWheel(name)) return;
                 __result.Friction = name.StartsWith("SC_WheelOffroad") ? OffroadFriction : SportsFriction;
                 __result.FrictionCombinePolicy = Unity.Physics.Material.CombinePolicy.Maximum;

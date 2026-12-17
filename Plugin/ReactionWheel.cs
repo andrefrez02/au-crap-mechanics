@@ -18,6 +18,7 @@ namespace CrapMechanics
     {
         public Entity block; public float3 H; public byte pState = 255; public float lastOut = float.NaN, tLog; public bool fullLogged;
         public Entity fly; public float tFind = 9f, angle, drawn = float.NaN; public bool visLogged, pushLogged;
+        public float autoF, tAutoF = -99f, capP, tCapP = -99f; public bool autoLogged;   // 0.35.0 auto_size
         // 0.32.8: hold switches (pitch, yaw): the actionables, their state (read on the main thread each frame), the reference pose
         public Entity swP, swY; public float tSw = 9f; public bool holdP, holdY, tickWasP, tickWasY, refOk; public quaternion refRot; public int hP = -1, hY = -1; public bool holdLogged;   // 0.32.1: the flywheel renderer
     }
@@ -36,6 +37,7 @@ namespace CrapMechanics
         }
 
         /// <summary>Once per physics tick (CrapMechanicsPlugin, TickPre postfix). dt = the game's fixed 1/60.</summary>
+        static float wT = 2000f, wC = 10000f, wP = 10f;   // this wheel's torque, capacity and power in the tick that is running
         internal static unsafe void WheelsTick(EntityManager em)
         {
             if (wheels.Count == 0 || !Multi.Authoritative(em)) return;
@@ -50,27 +52,30 @@ namespace CrapMechanics
                     var part = Ecs.Parent(em, w.block);
                     if (!Ecs.IsPart(em, part)) { w.H = default; w.pushLogged = false; continue; }
                     var ps = Ecs.Ports(em, w.block); if (ps == null || ps.Length < 5) continue;
+                    // 0.35.0: [Physics] auto_size — torque and capacity grow with what the wheel has to turn (AutoSize.cs)
+                    float af = WheelAuto(em, w.block, part, ref w.autoF, ref w.tAutoF, ref w.autoLogged);
+                    wT = WheelTorque * af; wC = WheelCapacity * af; wP = AutoPower(em, ps[4], WheelPower, af, ref w.capP, ref w.tCapP);
                     float cp = 0f, cy = 0f, cr = 0f;
                     if (Ecs.ReadInput(em, ps[0], out var v0, out _, out _)) cp = ClampF(v0, -1f, 1f);
                     if (Ecs.ReadInput(em, ps[1], out var v1, out _, out _)) cy = ClampF(v1, -1f, 1f);
                     if (Ecs.ReadInput(em, ps[2], out var v2, out _, out _)) cr = ClampF(v2, -1f, 1f);
                     float use = System.Math.Max(System.Math.Abs(cp), System.Math.Max(System.Math.Abs(cy), System.Math.Abs(cr)));
-                    Ecs.SetConsumption(em, w.block, WheelPower * use);
-                    bool power = Ecs.HasPower(em, w.block, out var st) || WheelPower <= 0f;
+                    Ecs.SetConsumption(em, w.block, wP * use);
+                    bool power = Ecs.HasPower(em, w.block, out var st) || wP <= 0f;
                     if (st != w.pState) { w.pState = st; ModLog.Info("SC_ReactionWheel " + w.block.Index + ": power " + StateName(st)); }
                     // torque in the block's axes (Unity: +X rotation tips the nose DOWN, +Y turns right, +Z lifts the right side)
-                    var tb = power ? new float3 { x = -cp * WheelTorque, y = cy * WheelTorque, z = -cr * WheelTorque } : default;
+                    var tb = power ? new float3 { x = -cp * wT, y = cy * wT, z = -cr * wT } : default;
                     // 0.32.8: an axis on HOLD ignores its input — the wheel pushes back toward the pose it had when the switch went on
                     if (w.holdP || w.holdY)
                     {
                         if (power) HoldTorque(em, w, part, ref tb);
-                        if (w.holdP) use = System.Math.Max(use, System.Math.Abs(tb.x) / System.Math.Max(1f, WheelTorque));
-                        if (w.holdY) use = System.Math.Max(use, System.Math.Abs(tb.y) / System.Math.Max(1f, WheelTorque));
-                        Ecs.SetConsumption(em, w.block, WheelPower * use);
+                        if (w.holdP) use = System.Math.Max(use, System.Math.Abs(tb.x) / System.Math.Max(1f, wT));
+                        if (w.holdY) use = System.Math.Max(use, System.Math.Abs(tb.y) / System.Math.Max(1f, wT));
+                        Ecs.SetConsumption(em, w.block, wP * use);
                     }
                     else { w.refOk = false; w.tickWasP = w.tickWasY = false; }
                     // the flywheel takes -torque x dt; it cannot go past the capacity on any axis
-                    float cap = System.Math.Max(1f, WheelCapacity);
+                    float cap = System.Math.Max(1f, wC);
                     tb.x = Limit(tb.x, w.H.x, cap, dt); tb.y = Limit(tb.y, w.H.y, cap, dt); tb.z = Limit(tb.z, w.H.z, cap, dt);
                     if (tb.x != 0f || tb.y != 0f || tb.z != 0f)
                     {
@@ -94,7 +99,7 @@ namespace CrapMechanics
                             float acc = Ecs.Len(dw) / dt * 57.29578f;
                             ModLog.Info("SC_ReactionWheel " + w.block.Index + ": pushing part " + part.Index + " (" + mass.ToString("F0") + " kg) with " + Ecs.Len(tb).ToString("F0") + " N·m — it gains "
                                 + acc.ToString("F2") + " degrees/s every second" + (acc < 1f ? " (too heavy for this torque: raise [Reaction Wheel] torque and capacity, or put the wheel on a lighter piece)" : "")
-                                + "; full in " + (WheelCapacity / System.Math.Max(1f, Ecs.Len(tb))).ToString("F0") + " s");
+                                + "; full in " + (wC / System.Math.Max(1f, Ecs.Len(tb))).ToString("F0") + " s");
                         }
                         w.H = Ecs.Sub(w.H, Ecs.Mul(tb, dt));
                     }
@@ -179,7 +184,7 @@ namespace CrapMechanics
             {
                 w.holdLogged = true;
                 ModLog.Info("SC_ReactionWheel " + w.block.Index + ": holding " + (w.holdP && w.holdY ? "pitch and yaw" : w.holdP ? "pitch" : "yaw") + " where it is now (up to "
-                    + WheelTorque.ToString("F0") + " N·m; the flywheel fills while it pushes against gravity or another force)");
+                    + wT.ToString("F0") + " N·m; the flywheel fills while it pushes against gravity or another force)");
             }
         }
         static unsafe float HoldAxis(quaternion rotB, quaternion qi, PhysicsMass* pm, float3 axisB, float accel)
@@ -188,7 +193,7 @@ namespace CrapMechanics
             float invI = ei.x * ei.x * pm->InverseInertia.x + ei.y * ei.y * pm->InverseInertia.y + ei.z * ei.z * pm->InverseInertia.z;
             if (!(invI > 0f)) return 0f;
             float t = accel / invI;
-            return t > WheelTorque ? WheelTorque : t < -WheelTorque ? -WheelTorque : t;
+            return t > wT ? wT : t < -wT ? -wT : t;
         }
 
         /// <summary>0.32.8: the hold switches, every frame on the main thread (garage too: hints and the stored state).</summary>

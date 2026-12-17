@@ -42,14 +42,18 @@ This mod was vibe-coded, I designed it and tested but didn't write the code.
 - **Pilot Seat**: the game's seat that turns your mouse into data signals for a mech or a camera rig, without turning anything itself. Seated, the cursor hides and the mouse drives two outputs (yaw and pitch); a switch picks **angle** (it stays where the mouse left it, -1..1 of the knob's range: ready for a servo bearing) or **speed** (0 when the mouse stops). Two knobs set the range of each axis, and one button on each armrest (bindable to keys, and pressed by the mouse buttons too) have outputs of their own. Ctrl shows the cursor, the middle button centres.
 - **Gyroscope**: reads its own pitch, roll and **yaw** straight from the physics (nothing drifts), plus how fast each one turns, in its own axes whatever face it is glued to. A MODE input picks the reference: gravity (like the Gyro-Line) or free (against the pose at launch or at the last RESET, so it works in space). Knobs on top set how it is mounted (flat, on a panel, upside down, on a wall) and offsets for each angle. The display on top shows the attitude live.
 - **Reaction Wheel**: turns the part it is glued to with no thrust, from three torque inputs (pitch, yaw, roll). A flywheel on top takes the opposite spin (you see it spin) and fills up: when it is full on an axis it stops pushing that way until you turn back. Two switches hold pitch and / or yaw where it is. Strong enough by default for a 7000 kg mech, with torque, flywheel size and power in the config.
-- **Suspension**: a tall 4x8x4 block, a coil spring around a damper, like Scrap Mechanic's: the base glues at the bottom and what you glue on top rides on the spring (up to 30 cm down). The knob sets the stiffness in how far it sinks under its own load, the same for any weight. No power, no wires.
-- **Stabilizer**: a big 12x6x12 electromagnet that keeps the part it is glued to level (top up), pitch and roll only, by pulling against the planet's field like a satellite's magnetorquer. As strong as the local gravity lets it be (nothing in deep space), hungry for power, and as strong as you like in the config.
+- **Suspension**: a tall 4x8x4 block, a coil spring around a damper, like Scrap Mechanic's: the base glues at the bottom and what you glue on top rides on the spring (up to 30 cm down). The knob sets the stiffness in how far it sinks under its own load, the same for any weight. No power, no wires. With nothing glued on top it reacts to what touches its plate (the ground, a loose block): the plate sinks and the spring pushes back.
+- **Stabilizer**: a big 12x6x12 electromagnet that keeps the part it is glued to level (top up), pitch and roll only, by pulling against the planet's field like a satellite's magnetorquer. As strong as the local gravity lets it be (nothing in deep space), hungry for power, and as strong as you like in the config. Inputs for a PITCH and a ROLL target (it holds that lean instead of level) and a HOLD HEADING switch that keeps the heading too, turned by a HEADING input. **Mini Stabilizer**: half the size, a quarter of the strength.
+- **Arm Bearing**: a Bearing with an arm on top that leans forward or back with its own servo input (up to 90 degrees each way, set by two knobs) and a head at the tip that turns like a bearing: a shoulder or a knee in one block.
+- **Rubber Tiles, Ramps and Blocks**: the shapes of the MicroFrames plates and ramps and of the 0.5 m frames, in rubber with the grip of the Offroad wheels, for a mech's feet or anything that must not slide. Paintable.
+- **Circuit Chip** (experimental): select a circuit with the game's selection tool (G) and press K, and the next Circuit Chip you place holds it, at half the weight. Its logic, maths, memory and wireless run inside the chip in flight, a miniature of the circuit stands in its glass case, and **Chip Pins** in the circuit become the chip's 4 inputs and 4 outputs. A decoration switch hides everything but the miniature.
 - **Thrusters**: a force slider for every thruster type (plus a global one) in the settings. With the game's H display on in the garage, a panel shows how far each group of thrusters pushes from the centre of mass, which way that turns the ship and how many cm to move them so it flies straight.
 - **Single Cell Battery**, **Mini Solar Panel**, **Mini Electric Thruster** and a **Long Range Transmitter** (no distance limit, channel set by a data input; carries camera video too).
 - **Small blue / green fuel tanks** (1x2x1, 500 fuel).
 - Wheels, motors, small tanks and the turret seat take only the space of their shape (like the game's curved frames), so other parts and cables fit around them.
 - **Mirror with V**: every asymmetric part has a mirrored version; a mirrored bearing turns the other way with the same signal, so the left and right wheels of a mirrored car both push forward.
 - **Ship Share**: send a ship as one `.aupship` file. Click the share icon on it in the blueprint menu (or press Ctrl+E over it): the file is saved and copied, ready to paste in Discord with Ctrl+V. It carries the blueprint, the knob values and names of its blocks, the key bindings of its seats and your flight settings. Your friend clicks **Import ship** in the blueprint menu and picks it. Nobody's settings or ships are overwritten: the imported copy gets its own block ids, and the settings that came with it apply only while that ship is in the garage or flying.
+- **Flight settings per ship**: the flight settings in the menu are the ones of the ship in the garage, saved with it; a new ship starts with the defaults (or one set for every ship with [Share] my_settings_for_every_ship). With [Physics] auto_size the mod sizes its own forces (joints, Reaction Wheel, Stabilizer) for the ship's mass, so a small ship and a giant one both work without touching the numbers.
 - Works with blueprints, time rewind and the game's seat key bindings. Settings in the game's options menu with Mod Menu, including extra inventory amounts for any block (other mods' blocks too).
 
 ## Requirements
@@ -59,7 +63,7 @@ This mod was vibe-coded, I designed it and tested but didn't write the code.
 - Components Framework (by CohoJET, on Nexus Mods)
 - Mod Menu (optional: rebind this mod's keys and change its settings in the game's options menu)
 
-Tested on the Steam version of Approximately Up from 2 December 2026 (update 1.0.327).
+Tested on the Steam version of Approximately Up on 17 December 2026 (update 1.0.327).
 
 ## Modding practice
 
@@ -125,12 +129,18 @@ A few parts (the small fuel tanks, the turret seat, the Shaft Transmitter, the L
 <li><strong>Pilot Seat</strong>: the game&#x27;s seat that turns your mouse into data signals for a mech or a camera rig, without turning anything itself. Seated, the cursor hides and the mouse drives two outputs (yaw and pitch); a switch picks <strong>angle</strong> (it stays where the mouse left it, -1..1 of the knob&#x27;s range: ready for a servo bearing) or <strong>speed</strong> (0 when the mouse stops). Two knobs set the range of each axis, and one button on each armrest (bindable to keys, and pressed by the mouse buttons too) have outputs of their own. Ctrl shows the cursor, the middle button centres.</li>
 <li><strong>Gyroscope</strong>: reads its own pitch, roll and <strong>yaw</strong> straight from the physics (nothing drifts), plus how fast each one turns, in its own axes whatever face it is glued to. A MODE input picks the reference: gravity (like the Gyro-Line) or free (against the pose at launch or at the last RESET, so it works in space). Knobs on top set how it is mounted (flat, on a panel, upside down, on a wall) and offsets for each angle. The display on top shows the attitude live.</li>
 <li><strong>Reaction Wheel</strong>: turns the part it is glued to with no thrust, from three torque inputs (pitch, yaw, roll). A flywheel on top takes the opposite spin (you see it spin) and fills up: when it is full on an axis it stops pushing that way until you turn back. Two switches hold pitch and / or yaw where it is. Strong enough by default for a 7000 kg mech, with torque, flywheel size and power in the config.</li>
+<li><strong>Suspension</strong>: a tall 4x8x4 block, a coil spring around a damper, like Scrap Mechanic&#x27;s: what you glue on top rides on the spring (up to 30 cm down). The knob sets the stiffness, in how far it sinks under its own load, the same for any weight. With nothing glued on top it reacts to what touches its plate (the ground, a loose block): the plate sinks and the spring pushes back.</li>
+<li><strong>Stabilizer</strong>: a big electromagnet that keeps the part it is glued to level (top up) by pulling against the planet&#x27;s field, like a satellite&#x27;s magnetorquer. As strong as the local gravity lets it be, power hungry, and as strong as you like in the config. Inputs for a PITCH and a ROLL target (it holds that lean instead of level) and a HOLD HEADING switch that keeps the heading too, turned by a HEADING input. <strong>Mini Stabilizer</strong>: half the size, a quarter of the strength.</li>
+<li><strong>Arm Bearing</strong>: a Bearing with an arm on top that leans forward or back with its own servo input (up to 90 degrees each way, set by two knobs) and a head at the tip that turns like a bearing: a shoulder or a knee in one block.</li>
+<li><strong>Rubber Tiles, Ramps and Blocks</strong>: the shapes of the MicroFrames plates and ramps and of the 0.5 m frames, in rubber with the grip of the Offroad wheels, for a mech&#x27;s feet or anything that must not slide. Paintable.</li>
+<li><strong>Circuit Chip</strong> (experimental): select a circuit with the game&#x27;s selection tool (G) and press K, and the next Circuit Chip you place holds it, at half the weight. Its logic, maths, memory and wireless run inside the chip in flight, a miniature of the circuit stands in its glass case, and <strong>Chip Pins</strong> in the circuit become the chip&#x27;s 4 inputs and 4 outputs. A decoration switch hides everything but the miniature.</li>
 <li><strong>Thrusters</strong>: a force slider for every thruster type (plus a global one) in the settings. With the game&#x27;s H display on in the garage, a panel shows how far each group of thrusters pushes from the centre of mass, which way that turns the ship and how many cm to move them so it flies straight.</li>
 <li><strong>Single Cell Battery</strong>, <strong>Mini Solar Panel</strong>, <strong>Mini Electric Thruster</strong> and a <strong>Long Range Transmitter</strong> (no distance limit, channel set by a data input; carries camera video too).</li>
 <li><strong>Small blue / green fuel tanks</strong> (1x2x1, 500 fuel).</li>
 <li>Wheels, motors, small tanks and the turret seat take only the space of their shape (like the game&#x27;s curved frames), so other parts and cables fit around them.</li>
 <li><strong>Mirror with V</strong>: every asymmetric part has a mirrored version; a mirrored bearing turns the other way with the same signal, so the left and right wheels of a mirrored car both push forward.</li>
 <li><strong>Ship Share</strong>: send a ship as one .aupship file. Click the share icon on it in the blueprint menu (or press Ctrl+E over it): the file is saved and copied, ready to paste in Discord with Ctrl+V. It carries the blueprint, the knob values and names of its blocks, the key bindings of its seats and your flight settings. Your friend clicks <strong>Import ship</strong> in the blueprint menu and picks it. Nobody&#x27;s settings or ships are overwritten: the imported copy gets its own block ids, and the settings that came with it apply only while that ship is in the garage or flying.</li>
+<li><strong>Flight settings per ship</strong>: the flight settings in the menu are the ones of the ship in the garage, saved with it; a new ship starts with the defaults (or one set for every ship with [Share] my_settings_for_every_ship). With [Physics] auto_size the mod sizes its own forces (joints, Reaction Wheel, Stabilizer) for the ship&#x27;s mass, so a small ship and a giant one both work without touching the numbers.</li>
 <li>Works with blueprints, time rewind and the game&#x27;s seat key bindings. Settings in the game&#x27;s options menu with Mod Menu, including extra inventory amounts for any block (other mods&#x27; blocks too).</li>
 </ul>
 <h3>Requirements</h3>
@@ -140,7 +150,7 @@ A few parts (the small fuel tanks, the turret seat, the Shaft Transmitter, the L
 <li>Components Framework (by CohoJET, on Nexus Mods)</li>
 <li>Mod Menu (optional: rebind this mod&#x27;s keys and change its settings in the game&#x27;s options menu)</li>
 </ul>
-<p>Tested on the Steam version of Approximately Up from 2 December 2026 (update 1.0.327).</p>
+<p>Tested on the Steam version of Approximately Up on 17 December 2026 (update 1.0.327).</p>
 <h3>Modding practice</h3>
 <p>No game files are redistributed. The archive contains only the mod&#x27;s own code (and, for Crap Mechanics, its own meshes, icons and the asset bundle built with the official Modkit). Meshes, materials and fonts from the game are linked at run time by name; nothing is copied out of the game.</p>
 <p>Install and uninstall by adding or removing the mod&#x27;s folder under BepInEx/plugins. Settings live in BepInEx/config and in the folder itself; blueprints and saves are never modified by the mod.</p>
@@ -170,7 +180,7 @@ A few parts (the small fuel tanks, the turret seat, the Shaft Transmitter, the L
 # Details
 A mod for **Approximately Up** (BepInEx 6 IL2CPP) that adds pistons, bearings, electric and fuel motors, wheels, pedals, a steering
 wheel, a turret seat, a recoupler, a beacon and fuel tanks: everything you need to build working cars, rovers, cranes and turrets.
-All blocks live in the **Mechanics** tab of the inventory and are always unlocked. Version **0.31.37**, by Andre + Claude.
+All blocks live in the **Mechanics** tab of the inventory and are always unlocked. Version **0.38.5**, by Andre + Claude.
 
 
 
@@ -202,6 +212,11 @@ All blocks live in the **Mechanics** tab of the inventory and are always unlocke
 | **Reaction Wheel** | 0.5 × 0.125 × 0.5 plate. Front edge: inputs pitch / yaw / roll (−1..1 of the torque, the block's own axes like the Gyroscope) and the output = how full the flywheel is (−1..1); power on the back edge. The flywheel on top spins as fast as it is full. Defaults: 20000 N·m (enough for a 7000 kg mech), 200000 N·m·s per axis, 10 P/s at full torque (`[Reaction Wheel]`). |
 | **Suspension** | 0.5 × 1 × 0.5 (4x8x4), 40 kg: a tall spring around a damper. The base glues at the bottom, the top face is loose (like the piston): what is glued on top rides on the spring, 30 cm down / 3 cm up. Knob = stiffness (0.8–6 Hz: the same sag under any load). `[Suspension] damping`. |
 | **Stabilizer** | 1.5 × 0.75 × 1.5 (12x6x12), 700 kg. Front edge: STRENGTH input (0..1, none = full), EFFORT output (0..1), power. Keeps its part's top up against the local gravity (pitch and roll; the heading stays free), up to `[Stabilizer] torque` × (gravity / 9.81, at most 1.5); `[Stabilizer] power` P/s at full torque, a tenth to keep the field up. |
+| **Arm Bearing** | 4x4x4. A Bearing (same base, ports, knobs and switches) with an arm on top: the arm leans toward the knobs' face with a signal up to +1 (to the MAX knob) and the other way down to -1 (to the MIN knob), 0 to 90° each, 45° by default, upright at 0. Arm input and arm angle output on the base; the head at the tip turns like a bearing's top and takes motor, servo, side input and pass-through ports. |
+| **Mini Stabilizer** | 0.75 × 0.375 × 0.75 (6x3x6), 90 kg: the Stabilizer at half size, a quarter of its torque and power. Both have PITCH / ROLL target and HEADING inputs and a HOLD HEADING switch on the -Z face (`[Stabilizer] target_angle`, `turn_speed`). |
+| **Rubber Tile / Ramp / Block** | 15 shapes: plates 1x1 to 4x4 cells (0.125 thick), micro ramps 1x1 / 1x2 / 1x4, and 0.5 m blocks and ramps 8x8x4 / 4x8x4 / 4x4x4. Rubber with the Offroad wheels' grip (`[Rubber] tile_friction`); weighs what the frame of the same shape weighs; paintable. |
+| **Circuit Chip** (experimental) | 0.5 m glass case. Select a circuit with G and press K (`[Chip] make_key`): the next chip placed holds it (file `config/CrapMechanics/chips/<id>.chip`) and weighs half of it. In flight (host) its Constant, Condition, gates and maths, Accumulator, Memory, Delay, Differentiator, Remapper, Fader, Threshold, Round, Data Hub and Wireless blocks run inside; the rest is only drawn in the miniature. 4 data inputs (back), 4 outputs (front), 2 joined power ports (side), a DECORATION switch (side: only the miniature shows; hold E on the chip to turn it off). Not carried by Ship Share yet. |
+| **Chip Pin** / **Chip Pin (power)** | One cell, a knob on top. A data pin with number N: fed by the circuit = the chip's output N; feeding the circuit = the chip's input N. The power pin only marks where power arrives (POWER 1 / 2). |
 | **Recoupler** | The opposite of the decoupler: with signal ≥ 0.5, if it is touching (within 0.5 m and 30°) the face of a Decoupler that has already fired, it pulls the piece into place and merges both parts again (the decoupler works again afterwards). |
 | **Beacon** | Shows on every Radar with its own icon, in real time, while powered (5 P/s). Its knob picks the icon — signal waves, car or ship — and the small display shows it. Hides from the radar of its own vehicle. |
 | **Rubber Seal 4/4 · 2/4 · 1/4 · Corner** | 1 m / 0.5 m / 0.25 m long, 0.25 × 0.25 cross-section (like the game's pipes), plus a 0.25 m corner. Seals the gap a room still has after the blocks are in place: the lip sticks out 3 cm past the face and is soft (blocks the air, pushes nothing), so a gate can close over it. The straight pieces glue by their back face, the corners by their two walls. All paintable. |
@@ -264,8 +279,11 @@ first launch. Up to 0.26.x the file was `com.approximatelyup.mods.mecanica.cfg` 
 - `Motor`: `ramp`, `brake_factor`, `force_pool` (4 = each motor's force, split among the bearings it drives).
 - `Bearing`: `servo_impulse`, `servo_degrees`, `servo_speed`, `servo_gain`, `servo_tip_speed`, `servo_invert`, `extra_support`.
 - `Wheel`: `friction`, `offroad_friction`, `no_collision_at_start`.
-- `Physics`: `rigid_joints`, `zero_gravity_on_launch`, `soft_start`, `start_stagger`, `fit_wait`, `solver_iterations`,
-  `solver_iterations_rigid`, `base_reinforcement`.
+- `Physics`: `auto_size` (the mod sizes its own forces for the ship's mass; only settings still at their default), `rigid_joints`, `zero_gravity_on_launch`, `soft_start`, `start_stagger`, `fit_wait`, `solver_iterations`,
+  `solver_iterations_rigid`, `solver_iterations_moving`, `base_reinforcement`.
+- `Suspension`: `damping`, `free_tip`. `Stabilizer`: `torque`, `power`, `full_at`, `target_angle`, `turn_speed`.
+- `Rubber`: `tile_friction` (the Rubber Tiles' grip; 2.2 = the Offroad wheels).
+- `Chip`: `make_key` (K: turns the blocks selected with G into a circuit for the next Circuit Chip placed).
 - `Turret Seat`: `sensitivity`, `gain`, `max_speed`, `link_acceleration`, `seat_mode` (`cockpit` / `A` / `B`),
   `seat_offset`, `player_position_b`, `view_position_a`, `view_a_rotates`, `infinite_inertia`, `camera`, `cursor_key`, `bindings_reach`,
   `whole_until_aimed`.
@@ -365,6 +383,12 @@ Offline converter, for blueprints kept somewhere else (a copy, a download) or to
    Each changed file is copied to `<name>.bp.bak-0.27` first, and a file it doesn't fully understand is left alone.
 
 ## Changelog
+- 0.38.5: Circuit Chip (experimental) with Chip Pins: a circuit selected with G becomes one block, with a miniature in a glass case, 4 inputs and 4 outputs; a decoration switch.
+- 0.37.1: Rubber Tiles, Ramps and Blocks (Offroad grip); Stabilizer PITCH / ROLL target and HEADING inputs and a HOLD HEADING switch; the Arm Bearing's arm turns around the block's middle.
+- 0.36.0 / 0.36.1: Arm Bearing; Mini Stabilizer; the Reaction Wheel's switch tooltips in the garage.
+- 0.35.0: `[Physics] auto_size`: the mod's forces are sized for the ship's mass.
+- 0.34.0: flight settings belong to the ship in the garage (`[Share] my_settings_for_every_ship` for one set for all).
+- 0.33.2 / 0.33.3: Gyroscope on a panel with the arrow down; Suspension with nothing on top reacts to what touches its plate; its knob is read in flight.
 - 0.33.1: new blocks Suspension (spring + damper) and Stabilizer (keeps its part level against the planet's field); the solver iterations go up while a rigid servo or piston moves (a mech's legs opened under the weight); Ship Share carries the new blocks' settings.
 - 0.33.0: every bearing has one more input on its side and an input switch (bottom inputs / side input); the side not in use closes, with a lid, and takes no cable.
 - 0.32.10: every bearing has a SPEED knob on its side: that bearing's own servo speed (0 = `[Bearing] servo_speed`, then 0.1 to 10 rad/s).

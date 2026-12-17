@@ -122,11 +122,18 @@ namespace CrapMechanics
         /// so its x is flipped back first: the mini's MIN knob (-X face) and the SPEED knob (+X face) differ only by that sign.</summary>
         public static int Role(EntityManager em, Entity block, Entity kn)
         {
+            // 0.33.3c (Andre: "the Suspension's tooltip does not change while I turn it in the simulation"; his log: the spring stayed at the
+            // default 2.5 Hz for the whole flight with the knob at 0.8): the Suspension's only knob sits at x 0 on the +Z face, exactly where
+            // the rule below sees a bearing's MIN knob — so Find never returned it and, in flight, its value was never read
+            if (JointSystem.IsSuspBlock(em, block)) return 0;
             try
             {
-                Ecs.Axes(em, block, out var ex, out _, out var ez);
+                Ecs.Axes(em, block, out var ex, out var ey, out var ez);
                 var d = Ecs.Sub(Ecs.Position(em, kn), Ecs.Position(em, block));
                 float lx = Ecs.Dot(d, ex), lz = Ecs.Dot(d, ez);
+                // 0.36.0: the Arm Bearing's two ARM knobs sit on its +X cheek, above the base (y 0.0625; every bearing knob is at y -0.16):
+                // role 3 — ArmBearing.cs finds them by position and keeps them itself
+                if (Ecs.Dot(d, ey) > -0.02f && JointSystem.IsArmBlock(em, block)) return 3;
                 if (JointSystem.IsMirrored(em, block)) lx = -lx;
                 if (Math.Abs(lz) < 0.09f) return lx > 0.1f ? 2 : 1;   // 0.33.0: these two sit at z -0.0625 now (0 before); the +Z panel's knobs are at z >= 0.119
                 return Math.Abs(lx) < 0.085f && lz > 0.2f ? 1 : 0;
@@ -467,8 +474,10 @@ namespace CrapMechanics
                         lt.Add((kn, x)); turretBlock[kb] = block; continue;
                     }
                     // 0.32.0: the pilot seat and the gyroscope keep their own actionables (PilotSeat.cs / GyroSensor.cs) — in the garage too
-                    if (JointSystem.KindFromHash(h, out var kx, out var sx, out _) && (kx == Kind.Pilot || (kx == Kind.Gyro && sx == 0f)))
-                    { if (kx == Kind.Pilot) JointSystem.PilotTrack(block); else JointSystem.GyroTrack(block); continue; }
+                    // 0.36.1 (Andre: "the tooltip of the reaction wheel's switches is not showing"): the Reaction Wheel (Gyro, 1) keeps its two
+                    // hold switches itself as well, but only a LAUNCHED wheel was ever tracked — in the garage nobody wrote their hints
+                    if (JointSystem.KindFromHash(h, out var kx, out var sx, out _) && (kx == Kind.Pilot || (kx == Kind.Gyro && (sx == 0f || sx == 1f || sx == 2f))))   // 0.37.1: + the Stabilizers (their HOLD HEADING switch)
+                    { if (kx == Kind.Pilot) JointSystem.PilotTrack(block); else if (sx == 2f) JointSystem.StabTrack(block); else if (sx == 1f) JointSystem.WheelTrack(block); else JointSystem.GyroTrack(block); continue; }
                     if (!JointSystem.BlockWithKnob(h, out _, out var bearing, out var spin, out var strokeP)) continue;
                     // 0.33.0: the bearing's INPUT switch (bottom inputs / side input) — its own list, hint and stored value
                     if (bearing && tiToggle.Value != 0 && Ecs.HasC(em, kn, tiToggle) && IsSideSwitch(em, block, kn))
@@ -479,6 +488,7 @@ namespace CrapMechanics
                     int role = bearing ? Role(em, block, kn) : 0;
                     if (role == 1) { minKnobsMod[Ecs.K(kn)] = (block, spin); continue; }   // 0.32.0
                     if (role == 2) { speedKnobsMod[Ecs.K(kn)] = block; continue; }          // 0.32.10
+                    if (role == 3) { JointSystem.ArmTrack(block); continue; }               // 0.36.0: the Arm Bearing's arm knobs (ArmBearing.cs)
                     knobsMod[Ecs.K(kn)] = (block, bearing, spin, strokeP);
                 }
             }

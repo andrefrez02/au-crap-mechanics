@@ -50,6 +50,7 @@ namespace CrapMechanics
         public bool spin; public bool spinRefOk; public float spinRef, spinTarget; public int spinLog;   // 0.19.14: Gyro Bearing (leveller) — the servo's target comes from gravity
         public Entity knob; public float tKnob = 9f; public int knobHint = int.MinValue; public float servoDegrees = float.NaN, strokeFraction = 1f;   // 0.19.2: knob on the block
         public bool susp; public Entity suspMotor; public int suspIdx = -1; public float suspHz = -1f, suspApplied = -1f, suspDampApplied = -1f, tSuspLog, tSuspBottom; public bool suspLogged;   // 0.33.1: SC_Suspension
+        public bool tipOn, tipLogged; public float tipX, tTipLog; public int tipTouch, nTipLog;   // 0.33.3: its free tip (SuspensionTip.cs)
         public int angleOutSkip = -1;   // 0.33.0: 1 when the prefab's last port is the side input (the angle output is the one before it)
         public Entity knobSpeed; public int knobSpeedHint = int.MinValue; public float speedKnob;   // 0.32.10: the bearing's SPEED knob (0 = the config's servo_speed)
         public Entity knobMin; public int knobMinHint = int.MinValue; public float servoMinDegrees = float.NaN;   // 0.32.0: the bearing's MIN knob (NaN = none: symmetric)
@@ -102,7 +103,7 @@ namespace CrapMechanics
             ("SC_Suspension", Kind.Piston, 0.30f),   // 0.33.1: the piston's machinery with a spring joint (Suspension.cs)   // 0.20.0: single piston (up to 8 m), mini (up to 4 m), Piston End
             ("SC_Bearing", Kind.Bearing, 0f), ("SC_GyroBearing", Kind.Bearing, 1f),   // 0.19.14: stroke 1 = gyroscope (leveller)
             ("SC_MiniBearing", Kind.Bearing, 0f), ("SC_MiniGyroBearing", Kind.Bearing, 1f),   // 0.20.0
-            ("SC_BearingRing", Kind.Bearing, 0f),   // 0.31.36: Bearing with Slip Ring — a Bearing whose top quarter is its own slip ring (SlipRings.SelfRing, RingVisual.cs)
+            ("SC_BearingRing", Kind.Bearing, 0f), ("SC_BearingArm", Kind.Bearing, 2f),   // 0.36.0: Arm Bearing (stroke 2 = the arm, ArmBearing.cs)   // 0.31.36: Bearing with Slip Ring — a Bearing whose top quarter is its own slip ring (SlipRings.SelfRing, RingVisual.cs)
             ("SC_MotorSmall", Kind.Motor, 0f), ("SC_MotorMedium", Kind.Motor, 1f), ("SC_MotorLarge", Kind.Motor, 2f),
             ("SC_MotorFuelSmall", Kind.Motor, 3f), ("SC_MotorFuelMedium", Kind.Motor, 4f), ("SC_MotorFuelLarge", Kind.Motor, 5f),
             ("SC_Recoupler", Kind.Recoupler, 0f), ("SC_Beacon", Kind.Beacon, 0f), ("SC_Pedal", Kind.Levers, 0f), ("SC_SteeringWheel", Kind.Levers, 0f),
@@ -116,7 +117,7 @@ namespace CrapMechanics
             ("SC_MiniRubberSeal4", Kind.Seal, 0f), ("SC_MiniRubberSeal2", Kind.Seal, 0f), ("SC_MiniRubberSeal1", Kind.Seal, 0f), ("SC_MiniRubberSealCorner", Kind.Seal, 0f),
             ("SC_RemoteComputer", Kind.Remote, 0f), ("SC_PhoneDock", Kind.Remote, 1f),
             ("SC_PilotSeat", Kind.Pilot, 0f), ("SC_Gyroscope", Kind.Gyro, 0f), ("SC_ReactionWheel", Kind.Gyro, 1f),
-            ("SC_Stabilizer", Kind.Gyro, 2f) };   // 0.33.1: Stabilizer.cs   // 0.32.0 (PilotSeat.cs, GyroSensor.cs, ReactionWheel.cs)   // remote control, delivery 1 (RemoteComputer.cs / Phone.cs)   // (MicroFrame sizes)   // 0.22.4: Piston End as a plate (normal/mini, fit both pistons)   // 0.19.0: mini solar panel (game only)   // 0.15.0 / 0.16.0 / 0.18.0 (battery and mini thruster: game only)
+            ("SC_Stabilizer", Kind.Gyro, 2f), ("SC_MiniStabilizer", Kind.Gyro, 2f) };   // 0.36.1: + Mini Stabilizer (Stabilizer.cs tells it by the prefab)   // 0.33.1: Stabilizer.cs   // 0.32.0 (PilotSeat.cs, GyroSensor.cs, ReactionWheel.cs)   // remote control, delivery 1 (RemoteComputer.cs / Phone.cs)   // (MicroFrame sizes)   // 0.22.4: Piston End as a plate (normal/mini, fit both pistons)   // 0.19.0: mini solar panel (game only)   // 0.15.0 / 0.16.0 / 0.18.0 (battery and mini thruster: game only)
         /// <summary>0.12.15: is the name (with or without " M") a block of this mod?</summary>
         public static bool IsModBlock(string name)
         {
@@ -217,6 +218,7 @@ namespace CrapMechanics
         /// <summary>0.33.1: a rigid servo bearing or piston whose command is moving right now (the frame handed it a goal it has not reached).</summary>
         static bool Moving(Joint j)
         {
+            if (j.arm && j.state == 2 && ArmMoving(j)) return true;   // 0.36.0
             if (!Rigid || j.tickFrame < 0 || UnityEngine.Time.frameCount - j.tickFrame > 1) return false;
             if (j.kind == Kind.Piston) return System.Math.Abs(j.tickRequest - j.currentTarget) > 1e-4f;
             return j.kind == Kind.Bearing && j.mode == 2 && j.angCmdOk && (j.tickGoal != j.angCmd || j.angVelCmd != 0f);
@@ -329,7 +331,7 @@ namespace CrapMechanics
                     try { Knobs.Step(em, j, dt); } catch (Exception ex) { if (j.warnings++ < 2) ModLog.Warn(j.name + " knob: " + ex.Message); }   // 0.19.2
                     // 0.19.6 (Andre: "it didn't retract the piston when the simulation ended"): the game rebuilds the garage entities after
                     // the recall; while the piston is out of the simulation, check again every 0.5 s
-                    if (j.kind == Kind.Piston && j.state == 0) { j.tRetract += dt; if (j.tRetract >= 0.5f) { j.tRetract = 0f; if (j.susp) SuspRest(em, j); else RetractInGarage(em, j); } }
+                    if (j.kind == Kind.Piston && j.state == 0) { j.tRetract += dt; if (j.tRetract >= 0.5f) { j.tRetract = 0f; if (j.susp) { if (!j.tipOn || !Ecs.IsPart(em, Ecs.Parent(em, j.block))) { j.tipOn = false; SuspRest(em, j); } } else RetractInGarage(em, j); } }   // 0.33.3: a free tip draws itself, in the tick
                     if (j.kind == Kind.Piston && !j.susp) PistonLeds(em, j, dt);
                     if (j.kind == Kind.Bearing) { try { AngleOutput(em, j, dt); } catch (Exception ex) { if (j.warnings++ < 2) ModLog.Warn(j.name + " angle output: " + ex.Message); } }   // 0.23.0
                     // 0.31.36: Bearing with Slip Ring — its ring plate and plugs are drawn at the angle just measured (every machine, drawing only)
@@ -369,7 +371,7 @@ namespace CrapMechanics
             try { Signal.Step(em, dt); } catch (Exception ex) { WarnLimited("signal: " + ex.Message); }   // 0.24.0: transmitter stuck without signal
             Levers.Step(em, dt); T("levers");
             TurretsStep(em, dt); T("turrets");
-            PilotStep(em, dt); GyroStep(em, dt); WheelsVisual(em, dt); StabVisual(em, dt); T("pilot seat / gyroscope");   // 0.32.0; 0.32.1: + the flywheels' drawing
+            PilotStep(em, dt); GyroStep(em, dt); WheelsVisual(em, dt); StabVisual(em, dt); ArmStep(em, dt); T("pilot seat / gyroscope");   // 0.32.0; 0.32.1: + the flywheels' drawing
         }
 
         // PhysicsStep.SolverIterationCount (+20): the game uses 8 (Core._solverIterations, set in its constructor [recon_managed/Core__g3_core_04.cs:398;
@@ -548,6 +550,7 @@ namespace CrapMechanics
                 }
                 var j = new Joint { block = e, kind = PREFABS[i].kind, stroke = PREFABS[i].stroke, strokeMax = PREFABS[i].stroke, name = nameP, state = 0, mirror = mir, spin = PREFABS[i].kind == Kind.Bearing && PREFABS[i].stroke == 1f, scale = ScaleFromName(PREFABS[i].name), selfRing = SlipRings.SelfRing(nameP), susp = IsSusp(nameP) };
                 allJoints[key] = j;
+                if (j.kind == Kind.Bearing && PREFABS[i].stroke == 2f) { j.arm = true; ArmTrack(e); }   // 0.36.0
                 ModLog.Info(j.name + " found: block " + e.Index + ":" + e.Version);
                 if (j.susp) SuspRest(em, j);
                 else if (j.kind == Kind.Piston) RetractInGarage(em, j);   // 0.19.5 (Andre: "piston extended outside the simulation")
@@ -1257,7 +1260,7 @@ namespace CrapMechanics
                 if (Rigid) { pj = PhysicsJoint.CreateFixed(fa, fc); j.idxExtra = -1; Weld(em, j.partA, fa, fc, j.currentTarget - j.strokeBaseExtra, &pj); }
                 else
                 {
-                    pj = PhysicsJoint.CreatePositionMotor(fa, fc, 0f, PistonImpulse <= 0f ? float.PositiveInfinity : PistonImpulse * j.scale * j.scale);
+                    pj = PhysicsJoint.CreatePositionMotor(fa, fc, 0f, PistonImpulseFor(em, j));
                     j.idxExtra = FindMotor(pj, ConstraintType.PositionMotor); if (j.idxExtra < 0) return;
                     ConstraintAt(&pj, j.idxExtra)->Target.x = -(j.currentTarget - j.strokeBaseExtra);
                 }
@@ -1675,6 +1678,7 @@ namespace CrapMechanics
             if (!Valid(em, j)) { if (Rebuild(em, j)) return; Undo(em, j, "part/joint changed (time rewind, load or break)"); j.state = 0; j.tState = -1f; return; }
             BearingAlignment(em, j, dt);
             if (j.tStart > 0f) { Pulling(em, j, dt); return; }   // soft start: locked (fixed) until the queue releases it (0.7.12)
+            if (j.arm) { try { ArmFrame(em, j, dt); } catch (Exception ex) { if (j.warnings++ < 5) ModLog.Warn(j.name + " " + j.block.Index + ": arm: " + ex.Message); } }   // 0.36.0
             if (j.rail) { if (j.mode != 0) { var pjg = (Ecs.HasC(em, j.joint, Ecs.tiJoint) ? (PhysicsJoint*)em.GetComponentDataRawRW(j.joint, Ecs.tiJoint) : null); int vg = pjg->m_Version; var ng = PhysicsJoint.CreateHinge(j.fa, j.fb); ng.m_Version = (byte)(vg + 1); *pjg = ng; j.mode = 0; j.idxMotor = -1; j.impulseMode = 0f; ModLog.Info(j.name + " " + j.block.Index + ": FREE (closes a ring)"); } return; }   // 0.12.2
             // 0.15.0: who's in charge: the motor whose Drive Shaft reaches this bearing (MapAxes) > data signal on an input (servo) > nothing (free).
             // With both: the shaft rules while it turns; with the shaft at 0 (or without power) the servo counts.
@@ -1687,8 +1691,10 @@ namespace CrapMechanics
             if (j.servoPorts == null)
             {
                 var all = Ecs.Ports(em, j.block); var keep = new List<Entity>();
+                int armN = ArmPorts(j.name), pi = 0;   // 0.36.0: the Arm Bearing's first two ports are the arm's, not the servo's
                 foreach (var p in all)
                 {
+                    if (pi++ < armN) continue;
                     if (!Ecs.Port(em, p, out var t, out _, out _) || (t != Ecs.PortInput && t != PortUntyped)) continue;
                     if (SlipRings.IsPassThrough(em, j.block, p, j.name)) continue;   // 0.22.0: pass-through ports (slip ring) aren't servo
                     keep.Add(p);
@@ -1745,7 +1751,7 @@ namespace CrapMechanics
             }
             else if (servo)
             {
-                mode = 2; impulse = ServoImpulse * j.scale * j.scale; target = ServoAngleOfSignal(j, valServo);   // 0.19.2: the block's knob rules; without a knob = config; 0.32.0: MAX knob for +, MIN knob for -
+                mode = 2; impulse = ServoImpulseFor(em, j); /* 0.35.0: auto_size (AutoSize.cs) */ target = ServoAngleOfSignal(j, valServo);   // 0.19.2: the block's knob rules; without a knob = config; 0.32.0: MAX knob for +, MIN knob for -
                 if (j.spin) target = GyroTarget(em, j, target, dt);   // 0.19.14: leveller — the signal is only an offset on top of the gravity target
                 if (DetailedLog && System.Math.Abs(valServo - j.signalLogged) >= 0.05f) { j.signalLogged = valServo; ModLog.Info(j.name + " " + j.block.Index + ": servo signal=" + valServo.ToString("F2")); }
             }
@@ -2463,7 +2469,7 @@ namespace CrapMechanics
         /// of the joints left on the block by BaseReinforce (as in 0.7.1). 0.7.1 multiplied again on every recreation
         /// (66000 -> 1320000): now it remembers the value it wrote and doesn't accumulate. (0.7.2 tried reinforcing the neighbours x1000 and
         /// turning off wheel/chassis collision: the bearings got buggy -> reverted in 0.7.3.)</summary>
-        static readonly Dictionary<(long, long), float> writtenSet = new Dictionary<(long, long), float>();
+        static readonly Dictionary<(long, long), float> writtenSet = new Dictionary<(long, long), float>(), origSet = new Dictionary<(long, long), float>();
         static unsafe void Reinforce(EntityManager em, Joint j)
         {
             j.watched.Clear(); j.strainMax = 0f; j.strainMaxIdx = -1;
@@ -2472,18 +2478,22 @@ namespace CrapMechanics
                 var joints = Ecs.Joints(em, out int n); if (joints == null) return;
                 var live = LiveSet(em, n);   // 0.31.26 (item 7): a joint the game already broke is neither watched nor reinforced
                 int c = 0, already = 0; float before = 0f, after = 0f;
+                float mult = ReinforceMult(em, j);   // 0.35.0: [Physics] base_reinforcement, or sized by the vehicle's mass (auto_size)
                 for (int k = 0; k < n; k++)
                 {
                     var sj = &joints[k];
                     if (!Same(sj->_a, j.block) && !Same(sj->_b, j.block)) continue;
                     if (sj->_breakForce <= 0f || !IsLive(live, sj, k)) continue;
                     j.watched.Add((k, sj->_a, sj->_b));
-                    if (BaseReinforce <= 1f) continue;
+                    if (mult <= 1f) continue;
                     var key = (Ecs.K(sj->_a), Ecs.K(sj->_b));
-                    if (writtenSet.TryGetValue(key, out var mine) && sj->_breakForce == mine) { already++; continue; }
-                    float target = System.Math.Min(sj->_breakForce * BaseReinforce, ReinforceCap);
-                    if (sj->_breakForce >= target) continue;
-                    before = sj->_breakForce; sj->_breakForce = target; after = target; writtenSet[key] = target; c++;
+                    // 0.35.0: a value this mod wrote is redone from the ORIGINAL strength when the multiplier grew (auto_size); never lowered in flight
+                    bool ours = writtenSet.TryGetValue(key, out var mine) && sj->_breakForce == mine;
+                    float orig = ours && origSet.TryGetValue(key, out var o0) ? o0 : sj->_breakForce;
+                    float target = System.Math.Min(orig * mult, ReinforceCap);
+                    if (ours && (target <= mine || !origSet.ContainsKey(key))) { already++; continue; }
+                    if (!ours && sj->_breakForce >= target) continue;
+                    before = sj->_breakForce; sj->_breakForce = target; after = target; writtenSet[key] = target; origSet[key] = orig; c++;
                 }
                 if (DetailedLog && (c > 0 || already > 0)) ModLog.Info(j.name + " " + j.block.Index + ": base joints" + (c > 0 ? " " + c + " reinforced (" + before.ToString("F0") + " -> " + after.ToString("F0") + ")" : "") + (already > 0 ? " " + already + " already reinforced" : ""));
             }
@@ -2505,6 +2515,7 @@ namespace CrapMechanics
                     float bf = sj->_breakForce, st = sj->_currentStrain; if (bf <= 0f || st <= 0f || st > 1e8f) continue;
                     if (st / bf > (j.strainMaxBf > 0f ? j.strainMax / j.strainMaxBf : 0f)) { j.strainMax = st; j.strainMaxBf = bf; j.strainMaxIdx = v.idx; j.strainA = v.a; j.strainB = v.b; }
                 }
+                if (AutoSize.Reinforce) AutoReinforceCheck(em, j);   // 0.35.0
             }
             catch (Exception) { }
         }
@@ -2521,6 +2532,7 @@ namespace CrapMechanics
             // side A: top face of the block, from the physical pose (LocalTransform), not from LocalToWorld
             Ecs.Pose(em, j.block, out var posA, out var rotA);
             eA = Ecs.Rot(rotA, Ecs.UY); qA = Ecs.Rot(rotA, Ecs.UX); pA = Ecs.Add(posA, Ecs.Mul(eA, j.middle));
+            if (j.arm) ArmSideA(j, posA, rotA, ref pA, ref eA);   // 0.36.0: the Arm Bearing's head leans with its arm
             Ecs.Pose(em, j.neighbor, out var posV, out var rotV); var qiV = Ecs.Inv(rotV);
             // 0.7.10: ALWAYS recalculates when the garage allows it (before it was stored per neighbour block: if you changed the ship/car in the
             // garage, the blocks stayed the same entities and the old fit pulled the wheel to the old place)
@@ -2727,7 +2739,7 @@ namespace CrapMechanics
                     if (Rigid) { joint = PhysicsJoint.CreateFixed(ElapsedFrame(em, j.partA, j.fa, j.currentTarget - j.strokeBase), j.fb); j.idxMotor = -1; }
                     else
                     {
-                        joint = PhysicsJoint.CreatePositionMotor(j.fa, j.fb, 0f, PistonImpulse <= 0f ? float.PositiveInfinity : PistonImpulse * j.scale * j.scale);   // 0.20.0: mini = 1/4 of the force
+                        joint = PhysicsJoint.CreatePositionMotor(j.fa, j.fb, 0f, PistonImpulseFor(em, j));   // 0.20.0: mini = 1/4 of the force
                         j.idxMotor = FindMotor(joint, ConstraintType.PositionMotor);
                         if (j.idxMotor < 0) { ModLog.Error(j.name + ": the joint came without a motor"); return false; }
                     }
@@ -2825,6 +2837,7 @@ namespace CrapMechanics
             try { if (Ecs.Alive(em, j.joint2)) Ecs.Destroy(em, j.joint2); } catch (Exception) { }
             try { if (Ecs.Alive(em, j.joint3)) Ecs.Destroy(em, j.joint3); } catch (Exception) { }
             j.joint2 = Entity.Null; j.joint3 = Entity.Null;
+            AutoOnUndo(em, j);   // 0.35.0
             if (j.state == 2) ModLog.Info(j.name + " " + j.block.Index + ": joint removed (" + reason + ")" + (j.strainMaxIdx >= 0 ? " — highest strain seen around it: " + j.strainMax.ToString("F0") + " of " + j.strainMaxBf.ToString("F0") + " (" + (100f * j.strainMax / j.strainMaxBf).ToString("F0") + "%, joint " + j.strainMaxIdx + " between " + j.strainA.Index + " e " + j.strainB.Index + ")" : ""));
             j.watched.Clear(); j.strainMax = 0f; j.strainMaxBf = 0f; j.strainMaxIdx = -1;
             try { ForgetBreaks(em, j.broken); } catch (Exception) { j.broken.Clear(); }   // 0.31.26: nothing of this joint stays pending
@@ -2873,7 +2886,7 @@ namespace CrapMechanics
         public static int JointCount() => allJoints.Count;   // 0.19.12
         public static void ForgetAll()
         {
-            allJoints.Clear(); motors.Clear(); motorByOutput.Clear(); ignored.Clear(); noCol.Clear(); relinked.Clear(); tRelinked = -1f; ticksLogged = 0;
+            ArmForget(); allJoints.Clear(); motors.Clear(); motorByOutput.Clear(); ignored.Clear(); noCol.Clear(); relinked.Clear(); tRelinked = -1f; ticksLogged = 0;
             pendingBreak.Clear(); modBroken.Clear(); liveFrame = -1; liveArr = null; overridesOk = false; overridesWarned = false;   // 0.31.26 (recall / unload)
             try { Couplers.Forget(); } catch (Exception) { }
             try { Radio.Forget(); } catch (Exception) { }

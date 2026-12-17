@@ -100,7 +100,7 @@ namespace CrapMechanics
                 return;
             }
             if (!SlipRings.Range(em, ps, name, out int begin, out _)) return;
-            var b = new List<Entity>(); for (int i = 0; i < begin && i < ps.Length; i++) b.Add(ps[i]);
+            var b = new List<Entity>(); for (int i = JointSystem.ArmPorts(name); i < begin && i < ps.Length; i++) b.Add(ps[i]);   // 0.36.0: not the Arm Bearing's two arm ports
             s.bottom = b.ToArray(); s.sidePort = ps[si];
             float h = s.mini ? 0.125f : 0.25f;
             s.lidSide = Entity.Null; s.lidDown = Entity.Null;

@@ -107,7 +107,7 @@ namespace CrapMechanics
         struct WBody { public Entity p; public long key; public int root; public double m, drag; public D3 com, v, wl, I; public M3 R; public bool skip; }
         struct WFit { public bool ok; public D3 V, W, C; public int n; }
 
-        class LockState { public float cur, ang; public int joint, a, b; public int frame; public float time; }
+        class LockState { public float cur, ang, arm; public int joint, a, b; public int frame; public float time; }
         static readonly Dictionary<long, LockState> lockStates = new Dictionary<long, LockState>();
         static readonly List<WBody> wb = new List<WBody>();
         static readonly Dictionary<long, int> wbIndex = new Dictionary<long, int>();
@@ -137,12 +137,12 @@ namespace CrapMechanics
             long k = Ecs.K(j.block);
             bool cand = j.state == 2 && !Ecs.IsNull(j.partA) && !Ecs.IsNull(j.partB) && j.partA.Index != j.partB.Index && !Ecs.IsNull(j.joint)
                      && j.tStart <= 0f && j.tPullT < 0f && !j.tilted && !j.moving
-                     && ((j.kind == Kind.Piston && !j.susp) || (j.kind == Kind.Bearing && j.mode == 2 && j.angCmdOk && j.angVelCmd == 0f));
+                     && ((j.kind == Kind.Piston && !j.susp) || (j.kind == Kind.Bearing && j.mode == 2 && j.angCmdOk && j.angVelCmd == 0f && !ArmMoving(j)));   // 0.36.0: an arm on the move is not a weld
             if (!cand) { lockStates.Remove(k); return false; }
             int frame = lockFrame; float now = lockNow;
-            if (!lockStates.TryGetValue(k, out var st)) { lockStates[k] = new LockState { cur = j.currentTarget, ang = j.angCmd, joint = j.joint.Index, a = j.partA.Index, b = j.partB.Index, frame = frame, time = now }; return false; }
-            if (st.cur != j.currentTarget || st.ang != j.angCmd || st.joint != j.joint.Index || st.a != j.partA.Index || st.b != j.partB.Index)
-            { st.cur = j.currentTarget; st.ang = j.angCmd; st.joint = j.joint.Index; st.a = j.partA.Index; st.b = j.partB.Index; st.frame = frame; st.time = now; return false; }
+            if (!lockStates.TryGetValue(k, out var st)) { lockStates[k] = new LockState { cur = j.currentTarget, ang = j.angCmd, arm = j.armCmd, joint = j.joint.Index, a = j.partA.Index, b = j.partB.Index, frame = frame, time = now }; return false; }
+            if (st.cur != j.currentTarget || st.ang != j.angCmd || st.arm != j.armCmd || st.joint != j.joint.Index || st.a != j.partA.Index || st.b != j.partB.Index)
+            { st.cur = j.currentTarget; st.ang = j.angCmd; st.arm = j.armCmd; st.joint = j.joint.Index; st.a = j.partA.Index; st.b = j.partB.Index; st.frame = frame; st.time = now; return false; }
             return frame - st.frame >= LockFrames && now - st.time >= LockSeconds;
         }
 

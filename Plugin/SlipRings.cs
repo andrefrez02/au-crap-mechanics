@@ -665,7 +665,7 @@ namespace CrapMechanics
         }
         /// <summary>Smallest _maxPower (+12) among the cells of the cable leaving the port. 0.31.26 (item 5): up to a burnt-through cell
         /// (_burnDamage01 +52 >= 1), where the game cuts the cable [recon/Spaceship__part_a.cs:496-497].</summary>
-        static unsafe float MaxCable(EntityManager em, Entity port)
+        internal static unsafe float MaxCable(EntityManager em, Entity port)
         {
             float m = float.MaxValue;
             try

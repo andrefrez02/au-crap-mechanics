@@ -42,6 +42,8 @@ namespace CrapMechanics
         static bool open, inputOffByMod, bitByMod, restorePending, deferredBit;
         static Entity dock; static int channel;
         static float eDownAt = -1f; static Entity eDock, eTarget; static bool eUsed, eFlight; static Key actionKey = Key.E; static float tKey = 9f;
+        /// <summary>0.38.4: the game's action key (OptionsData), read every 2 s (Circuit Chip's decoration switch).</summary>
+        internal static Key ActionKey => actionKey;
         static bool handMode, openInFlight; static int closedFrame = -1; static float takeProgress = -1f;
         /// <summary>button = a button-type row held down; garage = pressed in the garage (only blinks: nothing is sent or stored for a button row).</summary>
         sealed class Held { public int n; public bool button, byMouse, releasing, garage; public Key key; public float pressAt, releaseAt; public List<RemoteComputer.Comp> comps; }

@@ -35,7 +35,7 @@ namespace CrapMechanics
         static readonly HashSet<string> ShipSections = new HashSet<string>(StringComparer.Ordinal) {
             "Thrusters", "Physics", "Piston", "Motor", "Small Motor", "Medium Motor", "Large Motor", "Fuel Motor", "Small Fuel Motor", "Medium Fuel Motor",
             "Large Fuel Motor", "Bearing", "Wheel", "Recoupler", "Slip Ring", "Signal", "Cheats",
-            "Reaction Wheel", "Gyroscope", "Suspension", "Stabilizer" };   // 0.33.1: the sections of the blocks added after Ship Share (0.32.x) and 0.33.1's
+            "Reaction Wheel", "Gyroscope", "Suspension", "Stabilizer", "Rubber" };   // 0.33.1: the sections of the blocks added after Ship Share (0.32.x) and 0.33.1's
         static readonly HashSet<string> ShipKeys = new HashSet<string>(StringComparer.Ordinal) {
             "Turret Seat|whole_until_aimed", "Turret Seat|mass_factor_max", "Turret Seat|gain", "Turret Seat|max_speed", "Turret Seat|link_acceleration",
             "Turret Seat|infinite_inertia", "Beacon|power", "Remote Computer|power", "Remote Computer|range_m", "Remote Computer|wireless_send_ticks",
@@ -65,6 +65,7 @@ namespace CrapMechanics
             OpenFolderCfg = c.Bind("Share", "open_explorer_after_export", false, "Ship Share: after an export, open the 'Exported' folder in Windows Explorer with the new file selected");
             ClipboardCfg = c.Bind("Share", "copy_to_clipboard", true, "Ship Share: after an export the file is put in the Windows clipboard, as if you had copied it in Explorer: paste it in Discord (or in a folder) with Ctrl+V");
             ButtonsCfg = c.Bind("Share", "menu_buttons", true, "Ship Share: buttons in the game's blueprint menu — a share icon in the corner of every blueprint (export) and an 'Import ship' button next to the Workshop button (opens a file window in your Downloads folder). Off = only the export key and the Inbox folder");
+            BindOwn(c);   // 0.34.0: [Share] my_settings_for_every_ship (ShipOwn.cs)
         }
 
         // ------------------------------------------------------------------ folders
@@ -169,7 +170,7 @@ namespace CrapMechanics
                 {
                     if (!TravelsWithShip(kv.Key)) continue;
                     string k = kv.Key.Section + "|" + kv.Key.Key;
-                    settings[k] = prof != null && prof.Settings.TryGetValue(k, out var pv) ? pv : kv.Value.GetSerializedValue();
+                    settings[k] = prof != null && prof.Settings.TryGetValue(k, out var pv) ? pv : (prof == null && OwnSettingsOf(guids, kv.Key, kv.Value, out var ov) ? ov : kv.Value.GetSerializedValue());   // 0.34.0: with settings per ship, the ones of THIS blueprint
                 }
             }
 
@@ -436,10 +437,11 @@ namespace CrapMechanics
         /// 0.31.40c: every entity with an SCGuid (the blocks of a ship being placed may not be children of a part yet).</summary>
         public static void WorldStep(EntityManager em, float dt)
         {
+            MigrateOnce(); OwnTick(dt);
             tScan += dt; tFull += dt; if (tScan < 2f) return; tScan = 0f;
-            bool want = ShipSettingsCfg == null || ShipSettingsCfg.Value;
+            bool want = ShipSettingsCfg == null || ShipSettingsCfg.Value, perShip = PerShip();   // 0.34.0: perShip = the player's own ships have settings too (ShipOwn.cs)
             LoadProfiles();
-            if (!want || profiles.Count == 0) { if (active != null) Activate(null); return; }
+            if (!want || profiles.Count == 0) { if (active != null) Activate(null); if (!perShip) return; }
             var w = World.DefaultGameObjectInjectionWorld; if (w == null || !w.IsCreated) return;
             if (qWorld != w.Pointer)
             {
@@ -452,13 +454,18 @@ namespace CrapMechanics
             lastCount = n; tFull = 0f;
             var guids = new HashSet<string>(StringComparer.Ordinal);
             foreach (var e in Ecs.QueryList(qGuid)) { var g = Ecs.Guid(em, e); if (g.Length == 32) guids.Add(g); }
-            var best = Match(guids, out var top, out int hits);
-            string check = (top != null ? top.Name + " " + (hits * 10 / Math.Max(1, top.Sample.Count)) : "-");
-            if (check != lastCheck) { lastCheck = check; ModLog.Info("share: ship check — " + guids.Count + " block id(s) in the world" + (top != null ? "; closest imported ship '" + top.Name + "': " + hits + " of its " + top.Sample.Count + " sampled ids present" + (best != null ? " (in effect)" : " (needs half)") : "")); }
-            Activate(best);
+            Profile best = null;
+            if (want && profiles.Count > 0)
+            {
+                best = Match(guids, out var top, out int hits);
+                string check = (top != null ? top.Name + " " + (hits * 10 / Math.Max(1, top.Sample.Count)) : "-");
+                if (check != lastCheck) { lastCheck = check; ModLog.Info("share: ship check — " + guids.Count + " block id(s) in the world" + (top != null ? "; closest imported ship '" + top.Name + "': " + hits + " of its " + top.Sample.Count + " sampled ids present" + (best != null ? " (in effect)" : " (needs half)") : "")); }
+                Activate(best);
+            }
+            if (perShip) OwnScan(guids, best != null);
         }
         /// <summary>The world was unloaded (main menu): no ship.</summary>
-        public static void Forget() { lastCount = -1; tScan = 9f; qWorld = IntPtr.Zero; lastCheck = null; if (active != null) Activate(null); }
+        public static void Forget() { lastCount = -1; tScan = 9f; qWorld = IntPtr.Zero; lastCheck = null; if (active != null) Activate(null); ForgetOwn(); }
 
         // ------------------------------------------------------------------ every frame (also with the blueprint menu open)
         static Key key = Key.None; static bool ctrl, shift, alt; static string keyText;
@@ -510,7 +517,7 @@ namespace CrapMechanics
 
         // ------------------------------------------------------------------ message on screen (IMGUI: GUI.Label with a style works in this build)
         static string toast; static float toastT; static GUIStyle st;
-        static void Toast(string s) { toast = "Crap Mechanics: " + s; toastT = 7f; }
+        internal static void Toast(string s) { toast = "Crap Mechanics: " + s; toastT = 7f; }
         public static void Draw()
         {
             if (toastT <= 0f || string.IsNullOrEmpty(toast)) return;

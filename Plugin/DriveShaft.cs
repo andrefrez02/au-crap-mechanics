@@ -229,9 +229,10 @@ namespace CrapMechanics
             string name = BlockName(em, owner);
             path += via;
             if (hasCable && !axisOnly) { WarnLimited(m.name + " " + m.block.Index + ": a game cable (not a Drive Shaft) is in the way to " + (name.Length > 0 ? name : "block " + owner.Index) + " — it does not transmit"); return; }
-            if (name == "SC_Bearing" || name == "SC_GyroBearing" || name == "SC_MiniBearing" || name == "SC_MiniGyroBearing" || name == "SC_BearingRing")   // 0.31.36: + Bearing with Slip Ring   // 0.20.4 (Andre: "the mini bearing isn't accepting a shaft"): only SC_Bearing was recognised
+            if (name == "SC_Bearing" || name == "SC_GyroBearing" || name == "SC_MiniBearing" || name == "SC_MiniGyroBearing" || name == "SC_BearingRing" || name == "SC_BearingArm")   // 0.36.0: + Arm Bearing   // 0.31.36: + Bearing with Slip Ring   // 0.20.4 (Andre: "the mini bearing isn't accepting a shaft"): only SC_Bearing was recognised
             {
                 if (SlipRings.IsPassThrough(em, owner, end, name)) { WarnLimited(m.name + " " + m.block.Index + ": its shaft goes into a PASS-THROUGH port (slip ring) of the " + name + " " + owner.Index + " — connect it to one of the ports underneath"); return; }   // 0.22.0
+                if (JointSystem.ArmPorts(name) > 0 && PortIndexOf(em, owner, end) < JointSystem.ArmPorts(name)) { WarnLimited(m.name + " " + m.block.Index + ": its shaft goes into a port of the ARM of the " + name + " " + owner.Index + " — the arm takes a data signal; connect the shaft to one of the ports underneath"); return; }   // 0.36.0
                 long kb = Ecs.K(owner);
                 if (!driven.TryGetValue(kb, out var ac)) { ac = new Driven { path = path + " -> bearing" + (direction < 0 ? " (reversed)" : "") }; driven[kb] = ac; }
                 for (int i = 0; i < ac.ms.Count; i++) if (ac.ms[i] == m && ac.ss[i] == direction) return;   // same path again

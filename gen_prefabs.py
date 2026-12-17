@@ -347,7 +347,8 @@ GLUE_AREAS = {}     # 0.22.5: name -> polygons of the glue areas (JointsArea)
 # Here: convex hull of the model (body + paintable) + the glue areas, so round/irregular parts free up the corners.
 # (motors are left out for now: their glue is all 6 whole faces, so the hull becomes the box itself — need to decide where the glue shrinks)
 BOUNDS_BLOCKS = ["SC_MotorSmall", "SC_MotorMedium", "SC_MotorLarge", "SC_MotorFuelSmall", "SC_MotorFuelMedium", "SC_MotorFuelLarge", "SC_TurretSeat", "SC_TankSmallGreen", "SC_TankSmallBlue",
-                 "SC_WheelSportsSmall", "SC_WheelSportsMedium", "SC_WheelSportsLarge", "SC_WheelOffroadSmall", "SC_WheelOffroadMedium", "SC_WheelOffroadLarge"]   # 0.22.6: + motors (glue only at the bottom) and turret + ["SC_WheelSportsSmall", "SC_WheelSportsMedium", "SC_WheelSportsLarge", "SC_WheelOffroadSmall", "SC_WheelOffroadMedium", "SC_WheelOffroadLarge"]
+                 "SC_WheelSportsSmall", "SC_WheelSportsMedium", "SC_WheelSportsLarge", "SC_WheelOffroadSmall", "SC_WheelOffroadMedium", "SC_WheelOffroadLarge",
+                 "SC_RubberRamp1x1", "SC_RubberRamp1x2", "SC_RubberRamp1x4", "SC_RubberRamp8x8x4", "SC_RubberRamp4x8x4", "SC_RubberRamp4x4x4"]   # 0.37.0: the ramps (the empty half of the box stays free, like the game's Frame B)   # 0.22.6: + motors (glue only at the bottom) and turret + ["SC_WheelSportsSmall", "SC_WheelSportsMedium", "SC_WheelSportsLarge", "SC_WheelOffroadSmall", "SC_WheelOffroadMedium", "SC_WheelOffroadLarge"]
 
 # wheels (Andre, form3 + 25/09): sports = light, friction 1.5; offroad = a bit heavier, friction 2.2 (420 kg knocked the bearing over); Small/Medium/Large = 1 / 1.5 / 2 m in diameter, 0.5 m wide
 WHEELS = [("SC_WheelSportsSmall", 1.0, 40), ("SC_WheelSportsMedium", 1.5, 80), ("SC_WheelSportsLarge", 2.0, 140),
@@ -442,6 +443,21 @@ def blocks():
                                  [((x, -0.1875, z), 3, 10) for x, z in ((-0.0625, -0.0625), (0.0625, -0.0625), (0.0625, 0.0625), (-0.0625, 0.0625))] + PASSAGE_4 + RING_PORTS + EXIT_ANG + SIDE_IN,
                                  levers=dict({"Knob": ("knob", (0, 0, -150), (0, 0, 150), (0.028, 0, 0.1, (0, 0, 0.007)))}, **{"Switch": SW_BEARING["switch"]}, **KNOB_MIN, **SW_IN),
                                  paint_extras=("RingPaint",))
+    # 0.36.0 (Andre: "a new bearing ... basically two bearings in one, only with a moving stem at a set angle"): Arm Bearing. The name starts
+    # with "SC_Bearing" (SlipRings.NOutputs / NPassThrough as a Bearing). The Bearing's ports in the Bearing's order — 4 inputs underneath,
+    # 4 pass-through on -Z, angle output, side input LAST — with the ARM's two ports FIRST (0 = arm input, 1 = arm angle output, on the -X
+    # cheek): the plugin counts the Bearing's own from the end of the list and skips the first two (SlipRings.ArmPorts). Arm knobs on the
+    # +X cheek (0..90 degrees, default 45). The arm (extras "Arm" + paintable "ArmPaint", the last two) has no collider: two boxes, the
+    # base and the yoke, both inside what the swinging load never reaches.
+    ARM_PORTS = [((-0.1875, _mv.ARM_PORT_Y, 0.0625), 1, 0), ((-0.1875, _mv.ARM_PORT_Y, -0.0625), 1, 1)]
+    KNOB_ARM = {"KnobArmMax": ("knob", (-150, 0, 0), (150, 0, 0), (0.028, 0, 0.5, (0.007, 0, 0))),
+                "KnobArmMin": ("knob", (-150, 0, 0), (150, 0, 0), (0.028, 0, 0.5, (0.007, 0, 0)))}
+    abt = _mv.ARM_BASE_TOP
+    r["SC_BearingArm"] = prefab("SC_BearingArm", (0.5, 0.5, 0.5), 45, [(0, fs["-Y"]), (3, fs["+Y"])],
+                                ARM_PORTS + [((x, -0.1875, z), 3, 10) for x, z in ((-0.0625, -0.0625), (0.0625, -0.0625), (0.0625, 0.0625), (-0.0625, 0.0625))] + PASSAGE_4 + EXIT_ANG + SIDE_IN,
+                                levers=dict({"Knob": ("knob", (0, 0, -150), (0, 0, 150), (0.028, 0, 0.1, (0, 0, 0.007)))}, **{"Switch": SW_BEARING["switch"]}, **KNOB_MIN, **SW_IN, **KNOB_ARM),
+                                paint_extras=("ArmPaint",),
+                                box_collider=[((0, (abt - 0.25) / 2, 0), (0.5, abt + 0.25, 0.5)), ((0, (abt + 0.155) / 2, 0), (0.5, 0.155 - abt, 0.25))])   # 0.37.1: the yoke's box = the cheeks (the pivot is at the centre now)
     # motors: size of the Rechargeable Batteries of the same level (Andre, 25/09: the thruster-sized ones were oversized);
     # mass, consumption and force stay those of the Electric Thrusters. Glue on all 6 faces. Face +X, bottom row:
     # input and power at the -Z corner (side by side, like the thruster), output at the +Z corner.
@@ -564,11 +580,23 @@ def blocks():
                                    levers={"SwitchPitch": wsw, "SwitchYaw": wsw}, names={"SwitchPitch": "Actionable Switch Pitch", "SwitchYaw": "Actionable Switch Yaw"})
     # 0.33.1: Suspension (piston machinery, spring joint — Suspension.cs): base glues at the bottom, the top face is loose; stiffness knob on +Z
     fsu = dict(faces_(mv.SUSP_BOUNDS))   # 0.33.1c: 4x8x4 (tall)
+    # 0.33.3: the collider stops at the top of the solid part (SUSP_SOLID_TOP) — the 30 cm above it are the plate's travel, swept by the
+    # plugin when nothing is glued on top (SuspensionTip.cs); the glue faces and the garage volume are still the whole block
+    sst = mv.SUSP_SOLID_TOP; shy = mv.SUSP_BOUNDS[1] / 2
     r["SC_Suspension"] = prefab("SC_Suspension", mv.SUSP_BOUNDS, 40, [(0, fsu["-Y"]), (3, fsu["+Y"])], [],
+                                box_collider=[((0, (sst - shy) / 2, 0), (mv.SUSP_BOUNDS[0], sst + shy, mv.SUSP_BOUNDS[2]))],
                                 levers={"Knob": ("knob", (0, 0, -150), (0, 0, 150), (0.028, 0, 0.33, (0, 0, 0.007)))})
     # 0.33.1: Stabilizer (Stabilizer.cs): 1 x 0.5 x 1, glue on all 6 faces; strength input, effort output, power on the +Z edge
     sbb = mv.STAB_BOUNDS
-    r["SC_Stabilizer"] = prefab("SC_Stabilizer", sbb, 700, [(0, v) for _, v in faces_(sbb)], mv.STAB_PORTS)
+    # 0.37.1 (2Cent via Andre): + PITCH / ROLL target and HEADING inputs on -Z and the HOLD HEADING switch (off by default)
+    r["SC_Stabilizer"] = prefab("SC_Stabilizer", sbb, 700, [(0, v) for _, v in faces_(sbb)], mv.STAB_PORTS,
+                                levers={"SwitchHold": wsw}, names={"SwitchHold": "Actionable Switch Hold"})
+    # 0.36.1 (Andre: "a mini version of the stabilizer"): Mini Stabilizer, half the size (6x3x6 cells), an eighth of the mass; Stabilizer.cs
+    # gives it a quarter of the torque and of the power
+    msb = mv.MINI_STAB_BOUNDS
+    wsw_mini = ("switch", (20, 0, 0), (-20, 0, 0), ((0, 0, -0.006), (0, 0, 0), (0.03, 0.03, 0.018), 0))   # the switch is half the size here
+    r["SC_MiniStabilizer"] = prefab("SC_MiniStabilizer", msb, 90, [(0, v) for _, v in faces_(msb)], mv.MINI_STAB_PORTS,
+                                    levers={"SwitchHold": wsw_mini}, names={"SwitchHold": "Actionable Switch Hold"})
     # wheels: cylinder with its axis in Y (the same axis as the bearing below). The grid steps by 0.5 and the axis has to fall at the
     # center of a quarter (like the bearing), so the box takes an ODD number of quarters: a 1 m wheel takes 1.5.
     # Mesh (visual and convex collider) and friction are set by the plugin (Wheels.cs). Glues only by a 0.5 x 0.5 square at the
@@ -594,6 +622,22 @@ def blocks():
         boxes = [(((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), (x1 - x0, y1 - y0, z1 - z0)) for (x0, x1), (y0, y1), (z0, z1) in mv.seal_body_boxes(s, w) + mv.seal_lip_boxes(s, w)]
         fc = dict(faces_(bb)); glue = [(0, fc["-Y"])] + ([(0, fc["-X"])] if w is None else [])
         r[name] = prefab(name, bb, mass, glue, [], box_collider=boxes, bevel=0.002, categories=513, default_color=3)
+    # 0.37.0 Rubber Tiles (models_v2.RUBBER): plain blocks. Flat ones: glue on the 6 faces, one box collider; ramps: bottom, back and the two
+    # triangles (like the game's Frame B), collider = the model's hull (gen_meshes.HULL_BLOCKS). Frame tab + Mechanics, dark gray by default.
+    for name, bb, ramp, mass in mv.RUBBER:
+        if ramp: r[name] = prefab(name, bb, mass, [(0, vs) for vs in mv.rubber_ramp_areas(bb)], [], categories=513, default_color=3)
+        else: r[name] = prefab(name, bb, mass, [(0, v) for _, v in faces_(bb)], [], bevel=0.01 if min(bb) < 0.2 else 0.025, categories=513, default_color=3)
+    # 0.38.0 Circuit Chip (Chip.cs): 0.5 m case, glue on all faces, no ports (the circuit inside talks by wireless), mass written by the plugin
+    # from the circuit it holds. Electronics + Mechanics tabs.
+    r["SC_CircuitChip"] = prefab("SC_CircuitChip", (0.5, 0.5, 0.5), 5, [(0, v) for _, v in faces_((0.5, 0.5, 0.5))], mv.CHIP_PORTS, categories=514, default_color=3,   # 0.38.3: + ports
+                                 levers={"SwitchDeco": ("switch", (0, 0, 20), (0, 0, -20), ((-0.012, 0, 0), (0, 0, 0), (0.03, 0.05, 0.05), 0))},   # 0.38.4: decoration switch (-X face, down = off)
+                                 names={"SwitchDeco": "Actionable Switch Decoration"})
+    # 0.38.3 Chip Pins: one cell, glue on the 5 faces without the port, the game's Knob A on top (8 / 2 positions)
+    fpin = dict(faces_((0.125, 0.125, 0.125)))
+    for nm, power in (("SC_ChipPin", False), ("SC_ChipPinPower", True)):
+        r[nm] = prefab(nm, (0.125, 0.125, 0.125), 0.3, [(0, fpin[k]) for k in ("-Y", "+Y", "-X", "+X", "+Z")], [((0.0, 0.0, 0.0), 5, 2 if power else 3)],
+                       levers={"Knob": ("knob", (0, -150, 0), (0, 150, 0), (0.03, 2 if power else 4, 0, (0, 0.006, 0)))}, names={"Knob": "Actionable Knob Pin"},
+                       lever_mesh={"Knob": KNOB_A_GUID}, categories=514, default_color=3, bevel=0.01)
     # 0.32.0 (Andre, 22/11): remote control, delivery 1. Remote Computer = PC tower 0.5 x 1.25 x 0.75 (models_v2.remote_computer); port 0 = power
     # (front), ports 1..10 = the rows' data ports (back, row N = port N; 0.31.35: in/out kind). Per row: channel display (game lever, 100 steps), 4 game toggles
     # (destination / type / value, all born OFF = cable / button / 0..1), LED. Front: main channel display + status LED. Digits = the game's 3D
@@ -1174,7 +1218,7 @@ def _mesh(d, guid):
 # The ones that are already symmetric (or depend on game parts) point to themselves: pedal, steering wheel, turret seat, tanks.
 TO_MIRROR = ["SC_Piston", "SC_MiniPiston", "SC_MiniBearing", "SC_Bearing", "SC_MotorSmall", "SC_MotorMedium", "SC_MotorLarge",   # 0.20.0: + single piston, minis
             "SC_MotorFuelSmall", "SC_MotorFuelMedium", "SC_MotorFuelLarge", "SC_Recoupler", "SC_Differential", "SC_ShaftReverser",
-            "SC_SingleCellBattery", "SC_LongRangeTransmitter", "SC_SolarPanelMini", "SC_Beacon"] + [n for n, _, _ in WHEELS] + ["SC_BearingRing", "SC_Gyroscope", "SC_ReactionWheel"]   # 0.31.36: Bearing with Slip Ring (last, so the order of the others stays)   # 0.19.0; 0.19.2: beacon + wheels; 0.27.0: the wheels were missing from the list (the game still had their 0.19 "... M" prefabs)
+            "SC_SingleCellBattery", "SC_LongRangeTransmitter", "SC_SolarPanelMini", "SC_Beacon"] + [n for n, _, _ in WHEELS] + ["SC_BearingRing", "SC_Gyroscope", "SC_ReactionWheel", "SC_BearingArm"]   # 0.31.36: Bearing with Slip Ring (last, so the order of the others stays)   # 0.19.0; 0.19.2: beacon + wheels; 0.27.0: the wheels were missing from the list (the game still had their 0.19 "... M" prefabs)
 S_COL_CONVX_ = -1838397108
 NO_MIRROR = ["ce137a3da99fda244ac2396b5fcd1c7c", M_BATTERY_IND]   # meshes the M version keeps (Wireless Transmitter screen, like the game's M; 0.19.14: battery charge bar — the game scales x from 0 to 1 from the position, mirrored it ended up outside the block, like the game's M doesn't mirror it)
 
@@ -1294,7 +1338,7 @@ if __name__ == "__main__":
         meta = os.path.join(folder, name + ".prefab.meta")
         if not os.path.exists(meta):
             # 0.32.0: the new blocks get a GUID from the name too (deterministic); the older ones already have their .meta
-            g = hashlib.md5(("crapmechanics|prefab|" + name).encode()).hexdigest() if name.endswith(" M") or name in ("SC_RemoteComputer", "SC_PhoneDock", "SC_BearingRing", "SC_PilotSeat", "SC_Gyroscope", "SC_ReactionWheel", "SC_Suspension", "SC_Stabilizer") else uuid.uuid4().hex
+            g = hashlib.md5(("crapmechanics|prefab|" + name).encode()).hexdigest() if name.endswith(" M") or name in ("SC_RemoteComputer", "SC_PhoneDock", "SC_BearingRing", "SC_PilotSeat", "SC_Gyroscope", "SC_ReactionWheel", "SC_Suspension", "SC_Stabilizer", "SC_BearingArm", "SC_MiniStabilizer") or name.startswith(("SC_RubberTile", "SC_RubberRamp", "SC_RubberBlock", "SC_CircuitChip", "SC_ChipPin")) else uuid.uuid4().hex
             with open(meta, "w", newline="\n") as f:
                 f.write("fileFormatVersion: 2\nguid: %s\nPrefabImporter:\n  externalObjects: {}\n  userData: \n  assetBundleName: \n  assetBundleVariant: \n" % g)
         print(name, len(txt), "bytes")

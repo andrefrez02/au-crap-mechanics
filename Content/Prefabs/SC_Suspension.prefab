@@ -539,7 +539,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   _offset:
     x: 0
-    y: 0
+    y: -0.15
     z: 0
   _rotation:
     x: 0
@@ -547,7 +547,7 @@ MonoBehaviour:
     z: 0
   _scale:
     x: 0.5
-    y: 1
+    y: 0.7
     z: 0.5
   _bevelRadius: 0.025
 --- !u!4 &1186738524623975641

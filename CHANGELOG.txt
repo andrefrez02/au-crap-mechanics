@@ -1,8 +1,49 @@
+Version 0.38.5
+
+Needs the new asset bundle (Modkit Build): the new blocks come with it.
+New block: Circuit Chip (experimental). A whole circuit shrunk into one 0.5 m block. In the garage, select the circuit with the game's selection tool (G) and press K ([Chip] make_key): the next Circuit Chip you place takes it, and weighs half of what the circuit weighed. In flight the logic, maths, memory, delay, router and wireless blocks of the circuit run inside the chip; anything else in it (thrusters, sensors, the mod's blocks) is only drawn. A miniature of the circuit, cables included, stands in the chip's glass case and moves with it. The chip talks to the ship through 4 data inputs (back), 4 data outputs (front) and by wireless; its two power ports on the side are joined. Host only in multiplayer. Ship Share does not carry the circuit of a chip yet: save the circuit as a blueprint too.
+New blocks: Chip Pin and Chip Pin (power). Put a Chip Pin on a wire of the circuit before making the chip and turn its knob to a number, 1 to 4: when something in the circuit feeds the pin, the chip's OUTPUT of that number gives it out; when the pin feeds the circuit, the chip's INPUT of that number comes in through it. The log says which way each pin went.
+Circuit Chip: a DECORATION switch on its side hides everything but the miniature (case, glass, ports, the switch itself; the cables keep working). Look at the chip and hold the action key (E) for a moment to turn it off again.
+
+Version 0.37.1
+
+Needs the new asset bundle (Modkit Build) for the Rubber Tiles.
+New blocks: Rubber Tiles, Ramps and Blocks (15): the shapes of the MicroFrames plates (1x1 to 4x4 cells), the micro ramps and the 0.5 m frames (blocks and ramps, 8x8x4, 4x8x4 and 4x4x4), in rubber with the grip of the Offroad wheels ([Rubber] tile_friction, 2.2). For the feet of a mech or anything that must not slide. Paintable, flat sides (tiles side by side make one surface) and a light mark on top and bottom.
+Stabilizer and Mini Stabilizer: three more inputs on the -Z face: PITCH and ROLL targets (-1..1 = the lean it holds, up to [Stabilizer] target_angle, 45 degrees; nothing connected = level) and HEADING, and a HOLD HEADING switch: switched on, the block keeps the heading it had and the HEADING input turns it ([Stabilizer] turn_speed, 45 degrees per second). Nothing connected and the switch off = as before.
+Arm Bearing: the arm turns around the middle of the block, so at 90 degrees the piece on its head sits where it would be glued on the side face (it went 6 cm into the block's own column).
+
+Version 0.36.1
+
+New block: Mini Stabilizer. Half the size of the Stabilizer (6x3x6 cells, 90 kg), a quarter of its torque and power.
+Reaction Wheel: the tooltips of its two HOLD switches show in the garage.
+Arm Bearing: the two support points on the axis lean with the arm, so the piece on the head follows it.
+
+Version 0.36.0
+
+New block: Arm Bearing (4x4x4). A Bearing with an arm on top: the arm leans forward or back with its own servo input (from -1 to +1 = from the MIN to the MAX knob, 0 to 90 degrees each way, 45 by default; upright at 0, in the garage too) and an output with its angle; the head at the tip turns like a bearing and takes everything a bearing takes (motor, servo, side input, pass-through ports). A mirrored version too.
+
+Version 0.35.0
+
+[Physics] auto_size (on): the mod sizes its own forces for the ship, so a small ship and a giant one both work without touching the numbers: the base reinforcement, the servo and piston strength, and the Reaction Wheel's and Stabilizer's torque grow with the mass they move (and with what they learn when a joint gives way or a Stabilizer cannot hold). Only settings still at their default are touched, never below the default; a value you set for that ship always wins. The power they ask for grows with the square root and never passes what the cable on their power port can carry.
+
+Version 0.34.0
+
+Flight settings belong to the ship: the settings Ship Share sends with a ship (Thrusters, Physics, Piston, motors, Bearing, Wheel and the rest) are now the settings of the ship in the garage. Change one and it is saved with that ship; another ship brings its own back; a new ship starts with the mod's defaults. [Share] my_settings_for_every_ship = true keeps one set for every ship, as before (it starts on for anyone who had changed a flight setting, so nothing changes for them).
+
+Version 0.33.3
+
+Suspension: with nothing glued on its top face it now reacts to what touches its plate — the ground, a loose block, another ship: the plate sinks and the spring pushes back, sized by the mass of what it pushes ([Suspension] free_tip, on). Its collider stops at the bottom of the plate's travel.
+Suspension: the stiffness knob is read in flight too (it stayed at the default) and its tooltip follows it.
+
+Version 0.33.2
+
+Gyroscope: mounted on a panel with the arrow pointing down, it now reads right (the "panel" mounts find which way the arrow points); its pitch read -90 and the roll wandered.
+
 Version 0.33.1
 
 Needs the new asset bundle (Modkit Build) for the two new blocks.
 New block: Suspension. A tall 4x8x4 block (0.5 x 1 x 0.5 m, 40 kg), a coil spring around a damper, like Scrap Mechanic's: the base glues at the bottom and what you glue on the top face rides on the spring, up to 30 cm down. The knob sets the stiffness, shown as how far it sinks under its own load (the spring follows the load, so the sag is the same for a buggy or a mech). [Suspension] damping (0.7) sets how fast it stops bouncing. Under a heavy load it is held square by four rails, the mass balance and the raised solver iterations, like a piston. It is the piston's machinery with a spring joint: equal and opposite pushes on both pieces, nothing added.
-New block: Stabilizer. A big 12x6x12 electromagnet (1.5 x 0.75 x 1.5 m, 700 kg) that keeps the part it is glued to level, top up, by pulling against the planet's field, like a satellite's magnetorquer: what it gives the part goes to the planet, the way a thruster's push goes to its exhaust. Pitch and roll only, the heading stays free. Its strength follows the local gravity (none in deep space); STRENGTH input 0..1, EFFORT output 0..1. Sized for a 7 t mech by default ([Stabilizer] torque, 150000 N·m at surface gravity) and as strong or weak as you like; power hungry ([Stabilizer] power, 60 P/s at full torque, a tenth of it just to keep the field up). The model: a ring of coil segments around a glass dome, and under the dome a gimbal that stays level while the block leans, with a rotor that spins and a light ring that glows with the effort.
+New block: Stabilizer. A big 12x6x12 electromagnet (1.5 x 0.75 x 1.5 m, 700 kg) that keeps the part it is glued to level, top up, by pulling against the planet's field, like a satellite's magnetorquer: what it gives the part goes to the planet, the way a thruster's push goes to its exhaust. Pitch and roll only, the heading stays free. Its strength follows the local gravity (none in deep space); STRENGTH input 0..1, EFFORT output 0..1. Sized for a 7 t mech by default ([Stabilizer] torque, 150000 N·m at surface gravity) and as strong or weak as you like; power hungry ([Stabilizer] power, 60 P/s at full torque, a tenth of it just to keep the field up). It puts in all its torque by [Stabilizer] full_at degrees of lean (4). The model: a ring of coil segments around a glass dome, and under the dome a gimbal that stays level while the block leans, with a rotor that spins and a light ring that glows with the effort.
 Joints: the physics solver's iterations are raised (solver_iterations, 20) while a rigid servo bearing or piston is MOVING. A mech made only of servo bearings ran with the game's 8, and walking, its leg joints opened 20 to 67 cm under the weight. Standing still the chain is welded into one body and needs nothing. [Physics] solver_iterations_moving (on) turns it off.
 Ship Share: the settings of the Reaction Wheel, Gyroscope, Suspension and Stabilizer now travel with a ship.
 Log: the Bearing with Slip Ring no longer says "expected 13 ports" when it has 14 (the side input of 0.33.0).

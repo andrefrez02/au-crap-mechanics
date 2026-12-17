@@ -15,7 +15,7 @@ namespace CrapMechanics
     public class CrapMechanicsPlugin : BasePlugin
     {
         public static CrapMechanicsPlugin Instance;
-        public static ConfigEntry<float> PistonSpeed, PistonImpulse, PistonConsumption, MotorRamp, ServoImpulse, ServoDegrees, BearingSupport, WheelFriction, WheelFrictionOffroad;
+        public static ConfigEntry<float> PistonSpeed, PistonImpulse, PistonConsumption, MotorRamp, ServoImpulse, ServoDegrees, BearingSupport, WheelFriction, WheelFrictionOffroad, TileFrictionCfg;
         public static ConfigEntry<string> BonusExtras;   // 0.24.0
         public static ConfigEntry<float> ThrusterForce;   // 0.30.0
         public static ConfigEntry<bool> ThrusterJoints;   // 0.31.4
@@ -26,13 +26,16 @@ namespace CrapMechanics
         public static ConfigEntry<bool> StrainWatchCfg;   // 0.31.15
         public static ConfigEntry<bool> DragWatchCfg, NoDragCfg;   // 0.31.17
         public static ConfigEntry<bool> MomentumWatchCfg;   // 0.31.18
+        public static ConfigEntry<bool> ChipTestCfg;   // 0.37.0
+        public static ConfigEntry<string> ChipKeyCfg;   // 0.38.0
         public static ConfigEntry<bool> SealWatchCfg, FrameSeamCfg;   // 0.31.28 seal 2
         public static ConfigEntry<bool> DebugToolsCfg; public static ConfigEntry<float> SealSolidCfg;   // 0.31.30
         public static ConfigEntry<bool> SoundSealCfg, SoundWatchCfg;   // 0.31.30 sound (SoundSeal.cs)
         public static ConfigEntry<bool> WeldFirstCfg, DragAsOneCfg;   // 0.31.23 / 0.31.24
         public static ConfigEntry<bool> ThrustMovingCfg, MassmeterWholeCfg;   // 0.31.41
         public static ConfigEntry<bool> PilotMouseButtonsCfg; public static ConfigEntry<float> PilotSmoothingCfg, GyroPowerCfg, WheelTorqueCfg, WheelCapacityCfg, WheelPowerCfg;   // 0.32.0
-        public static ConfigEntry<float> SuspDampingCfg, StabTorqueCfg, StabPowerCfg, StabResponseCfg;   // 0.33.1
+        public static ConfigEntry<float> SuspDampingCfg, StabTorqueCfg, StabPowerCfg, StabResponseCfg, StabTargetCfg, StabTurnCfg;   // 0.33.1
+        public static ConfigEntry<bool> SuspFreeTipCfg;   // 0.33.3
         public static ConfigEntry<bool> ContactScalingCfg;   // 0.31.26 (U1)
         public static ConfigEntry<bool> ZeroDivideCfg;   // 0.31.38
         public static ConfigEntry<bool> ThrustBalanceCfg; // 0.31.9
@@ -48,6 +51,8 @@ namespace CrapMechanics
         public static ConfigEntry<bool> IterationsMovingCfg;   // 0.33.1
         public static ConfigEntry<int> SolverIterations, IconBeacon, IconSlot; public static ConfigEntry<float> StartTime, StartPause, NoCollision, PistonRails, PistonRailsPerMeter, RecouplerAngle; public static ConfigEntry<float> RecouplerSlack, BeaconHide, RecouplerPull, BeaconConsumption; public static ConfigEntry<bool> RecouplerMerge, BeaconOwn, BeaconFar;
         public static ConfigEntry<float> BaseReinforce, FuelConsumption, FuelPower, BrakeFactor, ForceReserve;
+        public static ConfigEntry<bool> AutoSizeCfg;   // 0.35.0
+        static bool IsDef<T>(ConfigEntry<T> e) => e != null && Equals(V(e), e.DefaultValue);
         public static ConfigEntry<float> SeatReach, FitWait, ServoGain, PistonTilt; public static ConfigEntry<bool> SnapBack; public static ConfigEntry<bool> PistonCollides, WholeUntilMoved, TurretWhole; public static ConfigEntry<float> MassRatio, MassFactorMax, TurretMassFactor; public static ConfigEntry<bool> SignalRelink; public static ConfigEntry<float> TurretReach, TurretSens, TurretGain, TurretMaxSpeed, TurretLinkAccel; public static ConfigEntry<bool> TurretInertia, TurretCamera, TurretViewRotates; public static ConfigEntry<string> TurretSeatMode, TurretSeatAdjust, TurretPlayerB, TurretViewA; public static ConfigEntry<string> TurretCursorKey;
         public static ConfigEntry<float>[] FuelMotorSpeed = new ConfigEntry<float>[3], FuelMotorImpulse = new ConfigEntry<float>[3];
 
@@ -155,6 +160,7 @@ namespace CrapMechanics
             // anything of the game the higher of the two frictions is used. The "~0.5" was Unity's default, not the game's.
             WheelFriction = CfgMigration.Of(C, C.Bind("Wheel", "friction", 2.0f, "Friction of the Sports wheels. The wheel uses the 'Maximum' combine rule, which wins over the game's own rule, so on contact the higher of the two frictions is used. Game blocks and the ground have 1.7 (dampers and springs 6.8): a value below 1.7 changes nothing against them"), "Roda", "atrito");
             WheelFrictionOffroad = CfgMigration.Of(C, C.Bind("Wheel", "offroad_friction", 2.2f, "Friction of the Offroad wheels"), "Roda", "atrito_offroad");
+            TileFrictionCfg = C.Bind("Rubber", "tile_friction", 2.2f, "Friction of the Rubber Tiles, Ramps and Blocks (0.37.0). 2.2 = the Offroad wheels; the game's ground is 1.7 and the highest of the two wins. Takes effect on the next launch.");
             NoCollision = CfgMigration.Of(C, C.Bind("Wheel", "no_collision_at_start", 1f, "At start a wheel doesn't collide with the parts above it in the bearing chain (steering wheel vs. chassis); collision is turned back on this many seconds after the start queue finishes (0 = collision is never disabled)"), "Roda", "sem_colisao_partida");
             if (NoCollision.Value == 3f) NoCollision.Value = 1f;
 
@@ -170,6 +176,7 @@ namespace CrapMechanics
             Stiffness = C.Bind("Physics", "rigid_joints", true, "Pistons and servo bearings hold the position you asked for EXACTLY, like a weld whose length the mod sets, instead of pushing toward it with a force limit. No sagging under load, no wobble, doors close flush, and a chain of them stays square. A piston that is blocked simply stops instead of fighting (it never pushes more than 8 cm past where the rod really is). Off = the old behaviour, a position motor with max_impulse, rails and solver tuning");
             SolverIterations = CfgMigration.Of(C, C.Bind("Physics", "solver_iterations", 20, "Physics solver iterations while a piston/bearing is active (the game uses 8; more = less wobbly chains of parts — a single joint does not get stiffer — and costs CPU; 0 = unchanged)"), "Fisica", "iteracoes_solver");
             IterationsMovingCfg = C.Bind("Physics", "solver_iterations_moving", true, "Raise the solver iterations (solver_iterations) while a rigid servo bearing or piston is MOVING. A chain of joints that turn together (a mech's leg: hip, knee, ankle) is several bodies held by welds while it moves, and with the game's 8 iterations the welds open under the weight. Standing still the chain is welded into one body and needs nothing. Once raised it stays until the game restarts (like solver_iterations_rigid)");   // 0.33.1
+            AutoSizeCfg = C.Bind("Physics", "auto_size", true, "The mod sizes its own forces for the ship, so a small ship and a giant one both work without touching the numbers. Only for the settings still at their default (a value you set for that ship always wins), and never under the default: [Physics] base_reinforcement (x the vehicle's mass over 2 t, and x2 whenever a joint holding a bearing or piston to its base gets past half of breaking), [Reaction Wheel] torque and capacity (enough to turn the part it is glued to at 1 rad/s2), [Stabilizer] torque (x the vehicle's mass over 7 t, and x1.5 when a second at full torque did not stop the lean) and, with rigid_joints off, [Bearing] servo_impulse and [Piston] max_impulse (the weight they carry, three times over). The Reaction Wheel and the Stabilizer ask for more power as they grow (x the square root of the factor, never past 90% of the limit of the cable on their power port). The motors are not touched: their sizes are their strength. What a block learns in flight is kept for the next launches (config/CrapMechanics/autosize.txt). Off = exactly the numbers in the settings");   // 0.35.0
             IterationsAlways = C.Bind("Physics", "solver_iterations_rigid", false, "Also raise the solver iterations (solver_iterations) while only welds, locked or free bearings are active. Stiffer joint chains (a car axle hanging on a steering bearing and mini pistons), but the whole world's physics costs more CPU. Once raised it stays until the game restarts");   // 0.26.12
             WeldFirstCfg = C.Bind("Physics", "weld_before_solver", true, "With rigid_joints: the parts held by a piston that is not moving or a servo bearing that is not turning go into the physics solver as ONE body, the way the same ship would if those pieces were welded on. Two things happen every physics tick: (1) while the game applies thrust and drag, every part has its real mass and real centre of mass (the heavier masses the mod gives light pieces so the welds hold exist only while the solver runs); (2) right before the solver, the welded parts are put on the single rigid motion that carries exactly the push and the spin they already have, so nothing is added or removed. Made for the ship with a gate on pistons/bearings that leans under thrust and in the air while the same ship with a welded wall does not. Off = as up to 0.31.22 (the solver's masses stay in all the time)");   // 0.31.23
             DragAsOneCfg = C.Bind("Physics", "welded_drag_as_one", true, "Needs weld_before_solver. The game's drag never turns a part: each part gets one braking number and its speed and spin are both scaled by it, and the number comes from that part's own shape only. A ship in one piece just slows down; the same ship with a gate on pistons/bearings has each gate piece braked on its own, far from the ship's centre, and that turns the ship in the air. On = a welded group is braked as one part: the total braking the game applied stays the same, the turning it caused is removed. Off = each part keeps its own drag, as up to 0.31.23");   // 0.31.24
@@ -188,7 +195,10 @@ namespace CrapMechanics
                 Log.LogInfo("[Reaction Wheel] torque / capacity were the old defaults (2000 / 10000): now 20000 N·m / 200000 N·m·s");
             }
             SuspDampingCfg = C.Bind("Suspension", "damping", 0.7f, new ConfigDescription("Damping of the Suspension's spring (damping ratio): 0 = bounces on and on, 1 = settles without bouncing. The stiffness is the block's knob", new AcceptableValueRange<float>(0f, 2f)));   // 0.33.1
+            SuspFreeTipCfg = C.Bind("Suspension", "free_tip", true, "A Suspension with nothing glued on its top face reacts to what touches its plate (the ground, a loose block, another ship): the plate sinks and the spring pushes back. Off = such a Suspension is a plain block, as before 0.33.3.");   // 0.33.3
             StabTorqueCfg = C.Bind("Stabilizer", "torque", 150000f, "Most torque (N·m) the Stabilizer puts on the part it is glued to, at full field (the gravity of the planet's surface). 150000 holds a 7 t mech leaning up to about 50 degrees. It pulls against the planet's field, so it grows and shrinks with the local gravity and does nothing in deep space. Raise it to make it as strong as you like");   // 0.33.1
+            StabTargetCfg = C.Bind("Stabilizer", "target_angle", 45f, new ConfigDescription("Degrees of lean a Stabilizer holds with its PITCH / ROLL target input at +1 or -1 (0.37.1). Nothing connected to them = level.", new AcceptableValueRange<float>(1f, 85f)));
+            StabTurnCfg = C.Bind("Stabilizer", "turn_speed", 45f, new ConfigDescription("Degrees per second a Stabilizer with HOLD HEADING on turns its held heading with the HEADING input at +1 or -1 (0.37.1).", new AcceptableValueRange<float>(1f, 360f)));
             StabPowerCfg = C.Bind("Stabilizer", "power", 60f, "Power the Stabilizer asks for at full torque (P/s); it also asks 1/10 of it just to keep the field up. 0 = it works without power");   // 0.33.1
             StabResponseCfg = C.Bind("Stabilizer", "full_at", 4f, new ConfigDescription("Degrees of lean at which the Stabilizer is already using all its torque. Smaller = it fights the first degree harder (stiffer); larger = softer. The stiffness never goes past what the physics tick can take, so on a light part the full torque comes in later than this", new AcceptableValueRange<float>(0.5f, 45f)));   // 0.33.1f (was "response")
             WheelPowerCfg = C.Bind("Reaction Wheel", "power", 10f, "Power the Reaction Wheel asks for at full torque (P/s). 0 = it works without power");   // 0.32.0
@@ -306,6 +316,8 @@ namespace CrapMechanics
             // ---- [Debug] ----
             // 0.31.30: every [Debug] bind is here, in one group, the master switch first (the in-game menu lists the settings in bind order: before, Debug showed up in three places)
             DebugToolsCfg = C.Bind("Debug", "debug_tools", false, "MASTER SWITCH of the debug lines and tests below (0.31.30, Andre: 'hard to find'). false = momentum_watch, seal_watch, sound_watch, drag_watch, no_drag, power_watch, strain_watch, flight_trace, trace, perf_compare, perf_split_waits, system_timing, sound_compare and the 'performance+:' lines are all OFF, whatever each one says; true = each one does what it says. The keys (mark_error_key, circuit_dump_key) and the garage panel (thrust_balance_on_h) are not affected. Leave it false to play");
+            ChipKeyCfg = C.Bind("Chip", "make_key", "K", "Circuit Chip (0.38.0): with blocks selected by the game's selection tool (G), this key turns them into a chip — the next Circuit Chip placed in the garage takes the circuit. A key name of the Input System (K, F9, Numpad5...).");
+            ChipTestCfg = C.Bind("Debug", "chip_test", false, "(TEST ONLY, 0.37.0) Research for the circuit miniaturizer: 3 s after a launch (host only) makes four LOOSE game blocks 6 m above the ship (Constant, Condition, two Wireless Transmitters), links their ports directly and writes 10 'chip test:' lines, one per second. They touch nothing and are removed when the simulation ends. Does not need debug_tools.");
             MomentumWatchCfg = C.Bind("Debug", "momentum_watch", false, "(log only) A ship flying with no air can only have its spin changed from outside, by its thrusters: the mod's welds, the servos, the pistons and the car resting on the floor only pass momentum from one piece to another, they cannot create it. Every half second this adds up the spin momentum of every part of the vehicle and says how fast the total is drifting, and what that drift is worth as degrees per second added to the hull each second. Drifting with the thrusters off means the mod is making spin out of nothing, and the number says how much. Costs almost nothing and needs no special flight");
             SealWatchCfg = C.Bind("Debug", "seal_watch", false, "(log only) Every 2 s while you are inside a ship (on the server/host, where the game does this test), repeats the game's own 'is this room closed' test from where you stand: 54 small balls of 3.5 cm shot in all directions, the same as the game. One 'seal watch:' line says how many are blocked, how many get out, and for the ones that get out which block and which face they crossed last and how close they passed to a closed face. Use it to find where your room leaks. A sealed room writes a line only when it changes (or every 30 s). Costs a few ms every 2 s");
             DragWatchCfg = C.Bind("Debug", "drag_watch", false, "(log only) Every 0.5 s one 'drag watch:' line about the game's own drag: the air density with real decimals (the flight line rounds it to 0.000, which hides whatever is left in high orbit), and, per part, the two numbers the game keeps for its drag and how much that part's speed and spin changed in the step the drag runs in. The game computes drag per PART, against that part's own shape, so a ship with an open gate is several bodies taking the wind instead of one. A part with no thruster pushing it that tick gets nothing else in that step, so for that one the change IS the drag");
@@ -339,7 +351,7 @@ namespace CrapMechanics
 
             // 0.19.1: the servo accepts up to 360 degrees (the old 180 -> 45 correction was removed)
             KeybindsLink.Name(PluginInfo.PluginGuid, Marker.ModName); KeybindsLink.Hide(PluginInfo.PluginGuid, "Turret Seat", "cursor_key");
-            Config.SettingChanged += (s, e) => { try { Apply(); Marker.ForgetKeys(); } catch (Exception) { } };   // 0.12.13: changed in the menu (Mod settings) -> takes effect right away
+            Config.SettingChanged += (s, e) => { try { if (ShipShare.Swapping) return; ShipShare.OnSetting(e.ChangedSetting); Apply(); Marker.ForgetKeys(); } catch (Exception) { } };   // 0.12.13: changed in the menu (Mod settings) -> takes effect right away
             KeybindsLink.Register(Marker.ModName, "circuit_dump", "(debug) Write the ship's circuit to logs/circuits", CircuitDumpKey.Value);
             KeybindsLink.Register(Marker.ModName, "mark_error", "(debug) Mark an error (log line + screenshot + note window)", MarkKey.Value);
             KeybindsLink.Register(Marker.ModName, "turret_cursor", "Turret seat: show / hide the cursor", TurretCursorKey.Value);
@@ -396,7 +408,7 @@ namespace CrapMechanics
             JointSystem.PistonSpeed = V(PistonSpeed); JointSystem.PistonImpulse = V(PistonImpulse);
             JointSystem.PistonConsumptionPerM = V(PistonConsumption); JointSystem.MotorRamp = V(MotorRamp); JointSystem.ForceReserve = V(ForceReserve); JointSystem.ServoImpulse = V(ServoImpulse); JointSystem.ServoDegrees = V(ServoDegrees); JointSystem.ServoSpeed = V(ServoSpeed); JointSystem.ServoTipSpeed = V(ServoTipSpeed); JointSystem.ServoGain = V(ServoGain); JointSystem.SnapBack = V(SnapBack); JointSystem.PistonCollides = V(PistonCollides); JointSystem.WholeUntilMoved = V(WholeUntilMoved); JointSystem.TurretWholeUntilAimed = V(TurretWhole); JointSystem.MassRatio = V(MassRatio); Marker.NoteWindow = MarkWindow != null && V(MarkWindow); JointSystem.MassFactorMax = V(MassFactorMax); JointSystem.TurretMassFactor = V(TurretMassFactor); JointSystem.PistonTiltMax = V(PistonTilt); ModLog.Tracing = Dbg && TraceCfg != null && V(TraceCfg);   // 0.24.0: Apply runs on every change in the menu — without this, turning on the trace in Mod Menu did nothing
             // 0.24.1: this remainder was INSIDE the comment above since 0.24.0 (solver, reinforcement, rails, servo... went back to the code's defaults)
-            JointSystem.ServoInvert = V(ServoInvert); JointSystem.BearingSupport = V(BearingSupport); Wheels.SportsFriction = V(WheelFriction); Wheels.OffroadFriction = V(WheelFrictionOffroad); JointSystem.SolverIterations = V(SolverIterations); JointSystem.IterationsAlways = V(IterationsAlways); JointSystem.IterationsMoving = V(IterationsMovingCfg); JointSystem.Rigid = V(Stiffness); JointSystem.ZeroGravLaunch = V(ZeroGravLaunch); JointSystem.FitWait = V(FitWait); JointSystem.BaseReinforce = V(BaseReinforce); RadarIcon.Request = V(IconBeacon); RadarIcon.Slot = V(IconSlot); JointSystem.StartTime = V(StartTime); JointSystem.StartPause = V(StartPause); JointSystem.NoCollisionAtStart = V(NoCollision); JointSystem.PistonRails = V(PistonRails); JointSystem.PistonRailsPerMeter = V(PistonRailsPerMeter); Couplers.MaxAngle = V(RecouplerAngle); Couplers.Tolerance = V(RecouplerSlack); Couplers.Join = V(RecouplerMerge); Couplers.PullTime = V(RecouplerPull); Couplers.HideNear = V(BeaconHide); Couplers.HideOwn = BeaconOwn == null || V(BeaconOwn); Couplers.BeaconPowerUse = V(BeaconConsumption);
+            JointSystem.ServoInvert = V(ServoInvert); JointSystem.BearingSupport = V(BearingSupport); Wheels.SportsFriction = V(WheelFriction); Wheels.OffroadFriction = V(WheelFrictionOffroad); Wheels.TileFriction = V(TileFrictionCfg); JointSystem.SolverIterations = V(SolverIterations); JointSystem.IterationsAlways = V(IterationsAlways); JointSystem.IterationsMoving = V(IterationsMovingCfg); JointSystem.Rigid = V(Stiffness); JointSystem.ZeroGravLaunch = V(ZeroGravLaunch); JointSystem.FitWait = V(FitWait); JointSystem.BaseReinforce = V(BaseReinforce); RadarIcon.Request = V(IconBeacon); RadarIcon.Slot = V(IconSlot); JointSystem.StartTime = V(StartTime); JointSystem.StartPause = V(StartPause); JointSystem.NoCollisionAtStart = V(NoCollision); JointSystem.PistonRails = V(PistonRails); JointSystem.PistonRailsPerMeter = V(PistonRailsPerMeter); Couplers.MaxAngle = V(RecouplerAngle); Couplers.Tolerance = V(RecouplerSlack); Couplers.Join = V(RecouplerMerge); Couplers.PullTime = V(RecouplerPull); Couplers.HideNear = V(BeaconHide); Couplers.HideOwn = BeaconOwn == null || V(BeaconOwn); Couplers.BeaconPowerUse = V(BeaconConsumption);
             if (BonusExtras != null) Bonus.ExtrasCfg = V(BonusExtras);
             if (ThrusterForce != null) Thrusters.Multiplier = V(ThrusterForce);
             if (ThrusterJoints != null) JointBoost.Enabled = V(ThrusterJoints);
@@ -408,6 +420,8 @@ namespace CrapMechanics
             if (StrainWatchCfg != null) StrainWatch.Enabled = Dbg && V(StrainWatchCfg);
             if (DragWatchCfg != null) DragWatch.Enabled = Dbg && V(DragWatchCfg);
             if (NoDragCfg != null) DragWatch.NoDrag = Dbg && V(NoDragCfg);
+            if (ChipTestCfg != null) ChipTest.On = ChipTestCfg.Value;   // 0.37.0
+            if (ChipKeyCfg != null && Enum.TryParse<UnityEngine.InputSystem.Key>(ChipKeyCfg.Value, true, out var ck)) Chip.MakeKey = ck;   // 0.38.0
             if (MomentumWatchCfg != null) MomentumWatch.Enabled = Dbg && V(MomentumWatchCfg);
             if (SealWatchCfg != null) SealWatch.Enabled = Dbg && V(SealWatchCfg);   // 0.31.28 seal 2
             if (SealSolidCfg != null) RubberSeal.SolidFraction = V(SealSolidCfg) / 100f;   // 0.31.30
@@ -425,8 +439,15 @@ namespace CrapMechanics
             if (ThrustMovingCfg != null) JointSystem.ThrustMoving = V(ThrustMovingCfg);   // 0.31.41
             if (MassmeterWholeCfg != null) Massmeter.WholeVehicle = V(MassmeterWholeCfg);   // 0.31.41
             if (PilotMouseButtonsCfg != null) { JointSystem.PilotMouseButtons = V(PilotMouseButtonsCfg); JointSystem.PilotSmoothing = Math.Max(0f, V(PilotSmoothingCfg)); }   // 0.32.0
-            if (SuspDampingCfg != null) { JointSystem.SuspDamping = Math.Max(0f, V(SuspDampingCfg)); JointSystem.StabTorque = Math.Max(0f, V(StabTorqueCfg)); JointSystem.StabPower = Math.Max(0f, V(StabPowerCfg)); JointSystem.StabFullAt = Math.Max(0.5f, V(StabResponseCfg)); }   // 0.33.1
+            if (SuspFreeTipCfg != null) JointSystem.SuspFreeTip = SuspFreeTipCfg.Value;   // 0.33.3
+            if (SuspDampingCfg != null) { JointSystem.SuspDamping = Math.Max(0f, V(SuspDampingCfg)); JointSystem.StabTorque = Math.Max(0f, V(StabTorqueCfg)); if (StabTargetCfg != null) { JointSystem.StabTargetAngle = V(StabTargetCfg); JointSystem.StabTurnSpeed = V(StabTurnCfg); } JointSystem.StabPower = Math.Max(0f, V(StabPowerCfg)); JointSystem.StabFullAt = Math.Max(0.5f, V(StabResponseCfg)); }   // 0.33.1
             if (GyroPowerCfg != null) { JointSystem.GyroPower = Math.Max(0f, V(GyroPowerCfg)); JointSystem.WheelTorque = Math.Max(0f, V(WheelTorqueCfg)); JointSystem.WheelCapacity = Math.Max(1f, V(WheelCapacityCfg)); JointSystem.WheelPower = Math.Max(0f, V(WheelPowerCfg)); }   // 0.32.0
+            if (AutoSizeCfg != null)   // 0.35.0: sized by the mod only where the player left the default
+            {
+                bool on = V(AutoSizeCfg); AutoSize.On = on;
+                AutoSize.Reinforce = on && IsDef(BaseReinforce); AutoSize.Servo = on && IsDef(ServoImpulse); AutoSize.Piston = on && IsDef(PistonImpulse);
+                AutoSize.Wheel = on && IsDef(WheelTorqueCfg) && IsDef(WheelCapacityCfg); AutoSize.Stab = on && IsDef(StabTorqueCfg);
+            }
             if (ContactScalingCfg != null) JointSystem.ContactInertiaScaling = V(ContactScalingCfg);   // 0.31.26 (U1)
             if (ZeroDivideCfg != null) LiftFix.On = V(ZeroDivideCfg);   // 0.31.38
             if (ThrustBalanceCfg != null) ThrustBalance.Enabled = V(ThrustBalanceCfg);
@@ -475,7 +496,7 @@ namespace CrapMechanics
                     bool playback = ReplayLink.InPlayback();   // 0.31.27: read once per tick (it was read four times here)
                     t = TickProf.T0(); Far.Step(JointSystem.CurrentEm, playback); TickProf.Add(TickProf.Far, t);   // 0.19.13: 100 km rule (instead of the game's SPActiveUpdateSystem)
                     if (!playback) { t = TickProf.T0(); JointSystem.SplitsInTick(JointSystem.CurrentEm); TickProf.Add(TickProf.Splits, t); }   // 0.26.15: joint created in the same tick in which the game splits the parts
-                    if (!playback) { t = TickProf.T0(); JointSystem.CommandsInTick(JointSystem.CurrentEm); TickProf.Add(TickProf.Commands, t); }   // 0.31.26 (U3): rigid piston/servo command, one step per tick
+                    if (!playback) { t = TickProf.T0(); JointSystem.ArmInTick(JointSystem.CurrentEm); JointSystem.CommandsInTick(JointSystem.CurrentEm); TickProf.Add(TickProf.Commands, t); }   // 0.31.26 (U3): rigid piston/servo command, one step per tick
                     if (!playback)
                     {
                         // 0.31.23: the game's forces act on the REAL masses; the solver's masses come back at the end of this group
@@ -551,7 +572,10 @@ namespace CrapMechanics
                     if (__instance.Pointer == Ecs.PtrTickPost && !ReplayLink.InPlayback()) { long t = TickProf.T0(); RemoteComputer.AfterTick(JointSystem.CurrentEm); TickProf.Add(TickProf.Remote, t); }   // 0.31.35: timed
                     // 0.31.26 (item 3): the thrusters have filled their buffers (SCTick_Thruster_Forces, inside this group) and the game's
                     // ApplyForces has not run yet [recon/SpaceshipPartsApplyForces.cs:6-7]: a welded group takes its thrust as one part
-                    if (__instance.Pointer == Ecs.PtrTickPre && !ReplayLink.InPlayback()) { long t = TickProf.T0(); JointSystem.ThrustAsOne(JointSystem.CurrentEm); LiftFix.Step(JointSystem.CurrentEm); TickProf.Add(TickProf.Thrust, t); JointSystem.WheelsTick(JointSystem.CurrentEm); JointSystem.StabTick(JointSystem.CurrentEm); }   // 0.32.0: reaction wheels, in the tick; 0.33.1: + stabilizers
+                    if (__instance.Pointer == Ecs.PtrTickPre && !ReplayLink.InPlayback()) { long t = TickProf.T0(); JointSystem.ThrustAsOne(JointSystem.CurrentEm); LiftFix.Step(JointSystem.CurrentEm); TickProf.Add(TickProf.Thrust, t); JointSystem.WheelsTick(JointSystem.CurrentEm); JointSystem.StabTick(JointSystem.CurrentEm); JointSystem.SuspTipTick(JointSystem.CurrentEm); }
+                    if (__instance.Pointer == Ecs.PtrTickPre) { ChipTest.Tick(JointSystem.CurrentEm); Chip.Tick(JointSystem.CurrentEm); }   // 0.38.0: + the Circuit Chips' loose blocks
+                      // 0.37.2 [Debug] chip_test: the loose blocks' inputs, before the logic ticks
+                      // 0.32.0: reaction wheels, in the tick; 0.33.1: + stabilizers
                     if (!ReplayLink.InPlayback()) Massmeter.Step(JointSystem.CurrentEm);   // 0.31.41: the Massmeter shows the whole vehicle on the mod's joints (Massmeter.cs)
                     if (__instance.Pointer == Ecs.PtrTickPost) TickProf.TickEnd();   // 0.31.27: end of the tick (TickProf)
                 }
@@ -664,6 +688,9 @@ namespace CrapMechanics
                 try { StrainWatch.Frame(world.EntityManager, dt); } catch (Exception ex) { if (errors++ < 3) ModLog.Warn("strain watch: " + ex.Message); }   // 0.31.14 (after JointSystem: links it breaks on purpose are already marked)
                 Ecs.End();
                 Measure(sw.Elapsed.TotalMilliseconds, dt);
+                try { AutoSize.Step(dt); } catch (Exception) { }   // 0.35.0
+                try { Chip.Step(world.EntityManager, dt); } catch (Exception ex) { if (errors++ < 3) ModLog.Warn("circuit chip: " + ex.Message); }   // 0.38.0
+                try { ChipTest.Step(world.EntityManager, dt); } catch (Exception ex) { if (errors++ < 3) ModLog.Warn("chip test: " + ex.Message); }   // 0.37.0 [Debug] chip_test
                 try { ShipShare.WorldStep(world.EntityManager, dt); } catch (Exception ex) { if (errors++ < 3) ModLog.Warn("ship share: " + ex.Message); }   // 0.31.40: the flight settings of an imported ship while it is the one in the garage / flying
                 RadarIcon.Step(dt); JointSystem.T("radar icons — cycle end"); if (JointSystem.Trail > 0) JointSystem.Trail--;
             }

@@ -53,6 +53,7 @@ namespace CrapMechanics
 
         // ---- shared by the new blocks: their actionables (children / BelongingSC) and which is which, by position in the block
         static TypeIndex tiActData; static bool actOk, actFailed;
+        internal static TypeIndex TiActData => tiActData;   // 0.38.4b (Chip: the decoration switch turned off by a long press)
         static bool PrepareActs()
         {
             if (actOk) return true; if (actFailed) return false;
@@ -60,7 +61,7 @@ namespace CrapMechanics
             catch (Exception ex) { actFailed = true; ModLog.Warn("new blocks: ActionableData: " + ex.Message); return false; }
         }
         /// <summary>The block's actionables, each given the index of the nearest position in `where` (within 5 cm), or -1.</summary>
-        static Entity[] FindActs(EntityManager em, Entity block, float3[] where)
+        internal static Entity[] FindActs(EntityManager em, Entity block, float3[] where)
         {
             var r = new Entity[where.Length];
             if (!PrepareActs()) return r;
@@ -81,7 +82,7 @@ namespace CrapMechanics
             }
             return r;
         }
-        static unsafe float ActValue(EntityManager em, Entity a)
+        internal static unsafe float ActValue(EntityManager em, Entity a)
         {
             if (!actOk || Ecs.IsNull(a) || !Ecs.Alive(em, a) || !Ecs.HasC(em, a, tiActData)) return float.NaN;
             var p = (float*)Ecs.RO(em, a, tiActData); return p == null ? float.NaN : p[0];

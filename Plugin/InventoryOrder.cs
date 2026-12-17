@@ -22,13 +22,14 @@ namespace CrapMechanics
     {
         public static bool Enabled = true;   // [General] inventory_groups
         static readonly string[][] Groups = {
-            new[] { "SC_Bearing", "SC_MiniBearing", "SC_GyroBearing", "SC_MiniGyroBearing", "SC_BearingRing", "SC_Piston", "SC_MiniPiston", "SC_PistonEnd", "SC_MiniPistonEnd", "SC_Suspension", "SC_SlipRing", "SC_MiniSlipRing", "SC_Recoupler" },   // 0.33.1: + Suspension
+            new[] { "SC_Bearing", "SC_MiniBearing", "SC_GyroBearing", "SC_MiniGyroBearing", "SC_BearingRing", "SC_BearingArm", "SC_Piston", "SC_MiniPiston", "SC_PistonEnd", "SC_MiniPistonEnd", "SC_Suspension", "SC_SlipRing", "SC_MiniSlipRing", "SC_Recoupler" },   // 0.33.1: + Suspension
             new[] { "SC_MotorSmall", "SC_MotorMedium", "SC_MotorLarge", "SC_MotorFuelSmall", "SC_MotorFuelMedium", "SC_MotorFuelLarge", "SC_DriveShaft", "SC_Differential", "SC_ShaftReverser", "SC_ShaftTransmitter" },
             new[] { "SC_WheelSportsSmall", "SC_WheelSportsMedium", "SC_WheelSportsLarge", "SC_WheelOffroadSmall", "SC_WheelOffroadMedium", "SC_WheelOffroadLarge" },
             new[] { "SC_SteeringWheel", "SC_Pedal", "SC_TurretSeat", "SC_PilotSeat", "SC_RemoteComputer", "SC_PhoneDock" },
-            new[] { "SC_Gyroscope", "SC_ReactionWheel", "SC_Stabilizer" },   // 0.33.1: + Stabilizer
+            new[] { "SC_Gyroscope", "SC_ReactionWheel", "SC_Stabilizer", "SC_MiniStabilizer", "SC_CircuitChip", "SC_ChipPin", "SC_ChipPinPower" },   // 0.38.0: + Circuit Chip   // 0.33.1: + Stabilizer
             new[] { "SC_SingleCellBattery", "SC_SolarPanelMini", "SC_LongRangeTransmitter", "SC_Beacon", "SC_MiniElectricThruster" },
             new[] { "SC_RubberSeal1", "SC_RubberSeal2", "SC_RubberSeal4", "SC_RubberSealCorner", "SC_MiniRubberSeal1", "SC_MiniRubberSeal2", "SC_MiniRubberSeal4", "SC_MiniRubberSealCorner", "SC_TankSmallBlue", "SC_TankSmallGreen" },
+            new[] { "SC_RubberTile1x1", "SC_RubberTile1x2", "SC_RubberTile1x4", "SC_RubberTile2x2", "SC_RubberTile2x4", "SC_RubberTile4x4", "SC_RubberRamp1x1", "SC_RubberRamp1x2", "SC_RubberRamp1x4", "SC_RubberBlock8x8x4", "SC_RubberBlock4x8x4", "SC_RubberBlock4x4x4", "SC_RubberRamp8x8x4", "SC_RubberRamp4x8x4", "SC_RubberRamp4x4x4" },   // 0.37.0: Rubber Tiles
         };
         const int Columns = 8;
         static UIInventory done;
