@@ -24,7 +24,7 @@ namespace CrapMechanics
         public float autoF, tAutoF = -99f, tSat, lean0, capP, tCapP = -99f; public bool autoLogged;   // 0.35.0 auto_size
         public float scale;   // 0.36.1: 1, or 0.5 on the Mini Stabilizer (0 = not looked at yet)
         // 0.37.1: the HOLD HEADING switch (found by its position), its state, and the heading being held (a level world direction)
-        public Entity sw; public float tSw = 9f; public bool hold, holdLogged; public int hHint = -1; public float3 href; public bool hrefX; public int refTick = -9;
+        public Entity sw; public float tSw = 9f; public bool hold, holdLogged; public int hHint = -1; public float3 href; public bool hrefX; public int refTick = -9; public bool spinning, spinLogged;   // 0.38.12: HEADING turns the block with the hold off
         public Entity rotor, outer, inner, led; public float tFind = 9f, angle, drawn = float.NaN, ga, gb, dga, dgb; public bool visLogged; public int ledLevel = -1;   // 0.33.1e: gimbal rings, light ring
     }
 
@@ -149,7 +149,27 @@ namespace CrapMechanics
                             if (!s.holdLogged) { s.holdLogged = true; ModLog.Info("SC_Stabilizer " + s.block.Index + ": holding the heading it has now (HEADING input turns it at up to " + StabTurnSpeed.ToString("F0") + " degrees/s); levelling comes first"); }
                         }
                     }
-                    else s.holdLogged = false;
+                    else
+                    {
+                        s.holdLogged = false;
+                        // 0.38.12 (2Cent: "the new mini stabilizer is good, though it needs one more axis so I can rotate my mech"): with the hold
+                        // off the HEADING input turns the part itself — a turn rate of +-[Stabilizer] turn_speed — and when it goes back to 0 the
+                        // turning is stopped, then the heading is free again. Levelling still comes first.
+                        if (six && (System.Math.Abs(hIn) > 0.02f || s.spinning))
+                        {
+                            float want = -hIn * StabTurnSpeed * 0.017453292f;                                   // + = counter-clockwise seen from above
+                            s.spinning = System.Math.Abs(hIn) > 0.02f || System.Math.Abs(wUp) > 0.0175f;
+                            float kr = 2f * (float)System.Math.Sqrt(System.Math.Min(kp, 36f));
+                            var aY = Ecs.Rot(Ecs.Inv(qi), Ecs.Mul(up, kr * (want - wUp)));
+                            var tYi = new float3 { x = pm->InverseInertia.x > 0f ? aY.x / pm->InverseInertia.x : 0f, y = pm->InverseInertia.y > 0f ? aY.y / pm->InverseInertia.y : 0f, z = pm->InverseInertia.z > 0f ? aY.z / pm->InverseInertia.z : 0f };
+                            var tY = Ecs.Rot(qi, tYi);
+                            float left = (float)System.Math.Sqrt(System.Math.Max(0f, max * max - tm * tm)), ty = Ecs.Len(tY);
+                            if (ty > left && ty > 0f) tY = Ecs.Mul(tY, left / ty);
+                            tw = Ecs.Add(tw, tY); tm = Ecs.Len(tw);
+                            if (!s.spinLogged) { s.spinLogged = true; ModLog.Info("SC_Stabilizer " + s.block.Index + ": HEADING input turns the part (up to " + StabTurnSpeed.ToString("F0") + " degrees/s, hold off); levelling comes first"); }
+                        }
+                        else s.spinning = false;
+                    }
                     effort = sT > 0f ? tm / System.Math.Max(1f, sT * field) : 0f;
                     if (AutoSize.Stab)
                     {

@@ -1,3 +1,7 @@
+Version 0.38.12
+
+Stabilizer and Mini Stabilizer: the HEADING input turns the part with HOLD HEADING off too (2Cent: "it needs one more axis so I can rotate my mech"): a turn rate up to +-[Stabilizer] turn_speed (45 degrees per second), + = counter-clockwise seen from above; back to 0, the turning is stopped and the heading is free again. With HOLD HEADING on it turns the held heading, as before. Levelling still comes first.
+
 Version 0.38.11
 
 Needs the new asset bundle (Modkit Build).
