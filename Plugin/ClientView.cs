@@ -62,9 +62,19 @@ namespace CrapMechanics
                 {
                     // 0.36.0: the Arm Bearing — where the garage's +y went is the arm's lean; it is drawn, and taken out before the turn is read
                     var upNow = math.mul(math.mul(now.rot, math.inverse(j.cRel0.rot)), new float3(0f, 1f, 0f));
-                    j.cArm = (float)System.Math.Atan2(upNow.z, upNow.y); j.cArmOk = true;
-                    ArmVisual(em, j, dt, j.cArm);
-                    now = new RigidTransform(math.mul(quaternion.AxisAngle(new float3(1f, 0f, 0f), -j.cArm), now.rot), now.pos);
+                    if (j.arm3)
+                    {
+                        // 0.38.20: the 3-Axis — up' = (sin a2·cos a1, cos a2·cos a1, sin a1)
+                        j.cArm = (float)System.Math.Asin(System.Math.Max(-1f, System.Math.Min(1f, upNow.z))); j.cArm2 = (float)System.Math.Atan2(upNow.x, upNow.y); j.cArmOk = true;
+                        ArmVisual(em, j, dt, j.cArm, j.cArm2);
+                        now = new RigidTransform(math.mul(math.inverse(ArmLean(j.cArm, j.cArm2)), now.rot), now.pos);
+                    }
+                    else
+                    {
+                        j.cArm = (float)System.Math.Atan2(upNow.z, upNow.y); j.cArmOk = true;
+                        ArmVisual(em, j, dt, j.cArm);
+                        now = new RigidTransform(math.mul(quaternion.AxisAngle(new float3(1f, 0f, 0f), -j.cArm), now.rot), now.pos);
+                    }
                 }
                 // angle of the top around the block's +y, 0 = as in the garage (same convention as ServoAngle on the server)
                 var v0 = Flat(math.mul(j.cRel0.rot, new float3(1f, 0f, 0f))); var v1 = Flat(math.mul(now.rot, new float3(1f, 0f, 0f)));

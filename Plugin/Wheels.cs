@@ -56,7 +56,7 @@ namespace CrapMechanics
                 var name = __instance.name;
                 if (ModLog.Tracing) ModLog.Trace("Wheels.Material " + name);
                 if (IsRubberTile(name)) { __result.Friction = TileFriction; __result.FrictionCombinePolicy = Unity.Physics.Material.CombinePolicy.Maximum; return; }   // 0.37.0
-                if (!IsWheel(name)) return;
+                if (!IsWheel(name) && Base(name) != "SC_WheelRail") return;   // 0.38.21: + the Rail Wheel (its own colliders, the sports grip)
                 __result.Friction = name.StartsWith("SC_WheelOffroad") ? OffroadFriction : SportsFriction;
                 __result.FrictionCombinePolicy = Unity.Physics.Material.CombinePolicy.Maximum;
             }

@@ -53,6 +53,8 @@ namespace CrapMechanics
         public bool tipOn, tipLogged; public float tipX, tTipLog; public int tipTouch, nTipLog;   // 0.33.3: its free tip (SuspensionTip.cs)
         public int angleOutSkip = -1;   // 0.33.0: 1 when the prefab's last port is the side input (the angle output is the one before it)
         public Entity knobSpeed; public int knobSpeedHint = int.MinValue; public float speedKnob;   // 0.32.10: the bearing's SPEED knob (0 = the config's servo_speed)
+        public Entity knobSpring; public int knobSpringHint = int.MinValue; public float springHz, springLogged, springHzEff, springLoadKg, springLoadM; public bool springDirty;   // 0.38.16: springHzEff = the frequency handed to the physics (load-corrected)
+          // 0.38.13: the Bearing's SPRING knob (0 = off)
         public Entity knobMin; public int knobMinHint = int.MinValue; public float servoMinDegrees = float.NaN;   // 0.32.0: the bearing's MIN knob (NaN = none: symmetric)
         public Entity swAng; public float tSwAng = 9f; public float lastOutput = float.NaN; public bool swLog;   // 0.23.0: switch + angle output
         public bool didWarnNet;   // 0.24.0-mp: already logged that this part belongs to the server
@@ -103,7 +105,7 @@ namespace CrapMechanics
             ("SC_Suspension", Kind.Piston, 0.30f),   // 0.33.1: the piston's machinery with a spring joint (Suspension.cs)   // 0.20.0: single piston (up to 8 m), mini (up to 4 m), Piston End
             ("SC_Bearing", Kind.Bearing, 0f), ("SC_GyroBearing", Kind.Bearing, 1f),   // 0.19.14: stroke 1 = gyroscope (leveller)
             ("SC_MiniBearing", Kind.Bearing, 0f), ("SC_MiniGyroBearing", Kind.Bearing, 1f),   // 0.20.0
-            ("SC_BearingRing", Kind.Bearing, 0f), ("SC_BearingArm", Kind.Bearing, 2f),   // 0.36.0: Arm Bearing (stroke 2 = the arm, ArmBearing.cs)   // 0.31.36: Bearing with Slip Ring — a Bearing whose top quarter is its own slip ring (SlipRings.SelfRing, RingVisual.cs)
+            ("SC_BearingRing", Kind.Bearing, 0f), ("SC_BearingArm", Kind.Bearing, 2f), ("SC_BearingArm3", Kind.Bearing, 3f),   // 0.36.0: Arm Bearing (stroke 2 = the arm, ArmBearing.cs)   // 0.31.36: Bearing with Slip Ring — a Bearing whose top quarter is its own slip ring (SlipRings.SelfRing, RingVisual.cs)
             ("SC_MotorSmall", Kind.Motor, 0f), ("SC_MotorMedium", Kind.Motor, 1f), ("SC_MotorLarge", Kind.Motor, 2f),
             ("SC_MotorFuelSmall", Kind.Motor, 3f), ("SC_MotorFuelMedium", Kind.Motor, 4f), ("SC_MotorFuelLarge", Kind.Motor, 5f),
             ("SC_Recoupler", Kind.Recoupler, 0f), ("SC_Beacon", Kind.Beacon, 0f), ("SC_Pedal", Kind.Levers, 0f), ("SC_SteeringWheel", Kind.Levers, 0f),
@@ -204,6 +206,7 @@ namespace CrapMechanics
         // braking — it asks for ServoGain x error, capped at ServoSpeed, so braking only starts with an error below ServoSpeed/ServoGain
         // (with 3 and 8, 21 degrees from the target). A heavy load needs to start braking much earlier: SMALLER gain = earlier and longer braking.
         public static float ServoGain = 8f;   // rad/s of requested speed per rad of error
+        public static float SpringDamping = 0.5f; public static float SpringMaxHz = 60f;   // 0.38.13: [Bearing] spring_damping (damping ratio of the bearing's spring mode)
         // 0.26.0 (Andre: "the piston really had to have infinite force, like the one in minecraft ... it pushes up to x and back, there's no
         // weight it can't push"). Up to 0.25 the piston was a POSITION MOTOR: a spring with a force ceiling, so the position was a
         // request and not a fact — it gave way under weight, oscillated, misaligned in a chain and no door closed tight. Here it becomes a WELD
@@ -393,7 +396,7 @@ namespace CrapMechanics
                 // 0.33.1 (a player's 6.7 t mech, all rigid servo bearings: walking, its leg joints came 20-67 cm off their fit, and the ship ran
                 // with the game's 8 iterations because only motor bearings counted): a rigid servo or piston WHILE IT MOVES counts too
                 // ([Physics] solver_iterations_moving). Standing still, weld_before_solver makes the chain one body and no iteration is needed.
-                if (SolverIterations > 0) foreach (var j in allJoints.Values) if (j.state == 2 && (IterationsAlways || !Rigid || (j.kind == Kind.Bearing && j.mode == 1) || j.susp || (IterationsMoving && Moving(j)))) { hasJoint = true; if (IterationsMoving && Rigid && !IterationsAlways && !(j.kind == Kind.Bearing && j.mode == 1) && movingLogged != SolverIterations) { movingLogged = SolverIterations; iterWhy = j.name + " " + j.block.Index + " moving"; } break; }
+                if (SolverIterations > 0) foreach (var j in allJoints.Values) if (j.state == 2 && (IterationsAlways || !Rigid || (j.kind == Kind.Bearing && j.mode == 1) || j.susp || j.springHz > 0f || (IterationsMoving && Moving(j)))) { hasJoint = true; if (IterationsMoving && Rigid && !IterationsAlways && !(j.kind == Kind.Bearing && j.mode == 1) && movingLogged != SolverIterations) { movingLogged = SolverIterations; iterWhy = j.name + " " + j.block.Index + " moving"; } break; }
                 bool scaling = !ContactInertiaScaling || scalingSaved;   // 0.31.26 (U1): the contact scaling needs a look even with no joint
                 if (!hasJoint && !scaling) return;
                 if (!stepOk) { tiStep = TypeManager.GetTypeIndex(Il2CppInterop.Runtime.Il2CppType.Of<PhysicsStep>()); var a = new Il2CppStructArray<ComponentType>(1); a[0] = ComponentType.ReadOnly(tiStep); qStep = em.CreateEntityQuery(a); stepOk = true; }
@@ -550,7 +553,7 @@ namespace CrapMechanics
                 }
                 var j = new Joint { block = e, kind = PREFABS[i].kind, stroke = PREFABS[i].stroke, strokeMax = PREFABS[i].stroke, name = nameP, state = 0, mirror = mir, spin = PREFABS[i].kind == Kind.Bearing && PREFABS[i].stroke == 1f, scale = ScaleFromName(PREFABS[i].name), selfRing = SlipRings.SelfRing(nameP), susp = IsSusp(nameP) };
                 allJoints[key] = j;
-                if (j.kind == Kind.Bearing && PREFABS[i].stroke == 2f) { j.arm = true; ArmTrack(e); }   // 0.36.0
+                if (j.kind == Kind.Bearing && PREFABS[i].stroke >= 2f) { j.arm = true; j.arm3 = PREFABS[i].stroke == 3f; ArmTrack(e); }   // 0.38.20: + 3-Axis   // 0.36.0
                 ModLog.Info(j.name + " found: block " + e.Index + ":" + e.Version);
                 if (j.susp) SuspRest(em, j);
                 else if (j.kind == Kind.Piston) RetractInGarage(em, j);   // 0.19.5 (Andre: "piston extended outside the simulation")
@@ -1755,6 +1758,7 @@ namespace CrapMechanics
                 if (j.spin) target = GyroTarget(em, j, target, dt);   // 0.19.14: leveller — the signal is only an offset on top of the gravity target
                 if (DetailedLog && System.Math.Abs(valServo - j.signalLogged) >= 0.05f) { j.signalLogged = valServo; ModLog.Info(j.name + " " + j.block.Index + ": servo signal=" + valServo.ToString("F2")); }
             }
+            else if (j.springHz > 0f && Rigid) { mode = 2; impulse = ServoImpulseFor(em, j); target = 0f; origin = "spring: no signal, back to the centre"; }   // 0.38.13
             else { mode = 0; target = 0f; impulse = 0f; }
 
             var pj = (Ecs.HasC(em, j.joint, Ecs.tiJoint) ? (PhysicsJoint*)em.GetComponentDataRawRW(j.joint, Ecs.tiJoint) : null);
@@ -1763,8 +1767,10 @@ namespace CrapMechanics
                 // 0.8.0: a fuel motor changes its force with the mix — only swaps the motor's limit, without redoing the joint
                 ConstraintAt(pj, j.idxMotor)->MaxImpulse = new float3 { x = impulse, y = impulse, z = impulse }; pj->m_Version++; j.impulseMode = impulse;
             }
-            if (mode != j.mode || impulse != j.impulseMode)
+            if (mode != j.mode || impulse != j.impulseMode || j.springDirty)
             {
+                j.springDirty = false;
+                if (j.springHz > 0f) j.springHzEff = SpringHzFor(em, j, j.springHz);
                 int version = pj->m_Version;
                 PhysicsJoint newVal;
                 if (mode == 3)
@@ -1776,6 +1782,13 @@ namespace CrapMechanics
                 newVal.m_Version = (byte)(version + 1);
                 *pj = newVal;
                 if (mode != j.mode || origin != j.modeOrigin) ModLog.Info(j.name + " " + j.block.Index + ": mode " + (mode == 0 ? "free" : mode == 1 ? "motor" : mode == 3 ? "LOCKED" : "servo") + " (" + origin + ")");
+                if (mode == 2 && Rigid && j.springHz > 0f)   // 0.38.15: say what the spring joint really is
+                {
+                    var cs = pj->m_Constraints;
+                    ModLog.Info(j.name + " " + j.block.Index + ": SPRING joint " + j.springHz.ToString("F1") + " Hz on the knob -> " + EffHz(j).ToString("F1") + " Hz to the physics (heavier side, with all it carries: "
+                        + j.springLoadKg.ToString("F0") + " kg, centre " + j.springLoadM.ToString("F2") + " m from the axis), damping " + SpringDamping.ToString("F2") + " — constraints " + cs.Length + " (" + cs.A.Type + ", " + cs.B.Type + (cs.Length > 2 ? ", " + cs.C.Type + " freq " + cs.C.SpringFrequency.ToString("F1") + " Hz" : "") + "); that side alone would sag about "
+                        + LoadSagDeg(j).ToString("F0") + " degrees");
+                }
                 j.mode = mode; j.impulseMode = impulse; j.modeOrigin = origin; j.currentTarget = mode == 1 ? target : 0f; j.target = target; j.angServo = 999f;
                 // 0.26.0: the servo's weld is born with the frames coinciding = the GARAGE angle. If the bearing had already turned, that
                 // would be a one-frame jump until ServoStep takes over. So it takes over right here: reads the current angle and welds at it.
@@ -1955,6 +1968,9 @@ namespace CrapMechanics
                 }
             }
             j.tAngLog += dt;
+            // 0.38.15: the spring's give, once a second while it changes by 2 degrees or more (log only)
+            if (j.springHz > 0f && Rigid && j.angCmdOk && j.tAngLog >= 1f && System.Math.Abs((j.angCont - j.angCmd) - j.springLogged) >= 2f / 57.2958f)
+            { j.tAngLog = 0f; j.springLogged = j.angCont - j.angCmd; ModLog.Info(j.name + " " + j.block.Index + ": spring gives " + (j.springLogged * 57.2958f).ToString("F1") + " degrees from where it is held (" + (j.angCmd * 57.2958f).ToString("F0") + ")"); }
             if (DetailedLog && j.tAngLog >= 0.5f && System.Math.Abs(th - j.angLog) >= 5f / 57.2958f)
             {
                 j.tAngLog = 0f; j.angLog = th;
@@ -2001,7 +2017,7 @@ namespace CrapMechanics
                 if (!first && System.Math.Abs(cmd - j.angCmd) < 1e-5f) return;
                 j.angCmd = cmd; j.currentTarget = cmd;
                 var fr = new BodyFrame { Axis = j.fa.Axis, Position = j.fa.Position, PerpendicularAxis = Ecs.Rot(quaternion.AxisAngle(j.fa.Axis, cmd), j.fa.PerpendicularAxis) };
-                int vr = pj->m_Version; var nr = PhysicsJoint.CreateFixed(fr, j.fb); nr.m_Version = (byte)(vr + 1); *pj = nr;
+                int vr = pj->m_Version; var nr = j.springHz > 0f ? SpringJoint(fr, j.fb, EffHz(j), j.arm3) : PhysicsJoint.CreateFixed(fr, j.fb); nr.m_Version = (byte)(vr + 1); *pj = nr;
             }
         }
 
@@ -2104,6 +2120,136 @@ namespace CrapMechanics
             return new BodyFrame { Axis = fa.Axis, PerpendicularAxis = fa.PerpendicularAxis, Position = Ecs.Add(fa.Position, Ecs.Mul(fa.Axis, d / s)) };
         }
 
+        /// <summary>0.38.13 (Andre: "a spring mode on the bearings ... for a mech's foot"): the rigid servo's weld at the commanded angle, with the
+        /// turn about the axis SOFT — a hinge (hard ball-and-socket and the two other axes) plus a twist about the axis held at 0 by Unity
+        /// Physics' own spring (SpringFrequency, DampingRatio: mass-normalised, like the Suspension's). Pushed, it gives and comes back to the
+        /// commanded angle (0 with no signal); equal and opposite on both pieces.</summary>
+        static float EffHz(Joint j) => j.springHzEff > 0f ? j.springHzEff : j.springHz;
+        /// <summary>0.38.16 (Andre's 4-legged table fell over at 2 Hz): Unity Physics' spring frequency is relative to the joint's EFFECTIVE
+        /// inertia about the axis, which is set by the LIGHTER piece (a 64 kg foot under a 413 kg table: the table felt a spring ~8x too soft).
+        /// The knob now means the frequency the HEAVIER side swings at, about the joint's axis: stiffness k = (2πf)²·I_load, where I_load =
+        /// that side's inertia about the axis line (own inertia + m·d²); the physics gets f·sqrt(I_load / I_eff). Same knob = same sag per
+        /// metre of arm whatever the ship weighs.</summary>
+        static unsafe float SpringHzFor(EntityManager em, Joint j, float hz)
+        {
+            try
+            {
+                if (!Ecs.Alive(em, j.partA) || !Ecs.Alive(em, j.partB) || !Ecs.HasC(em, j.partA, Ecs.tiLT)) return hz;
+                var la = Ecs.LT(em, j.partA); float sa = la.Scale == 0f ? 1f : la.Scale;
+                float3 axW = Ecs.Rot(la.Rotation, j.fa.Axis); float al = (float)System.Math.Sqrt(Ecs.Dot(axW, axW)); if (!(al > 1e-6f)) return hz; axW = Ecs.Mul(axW, 1f / al);
+                float3 pivW = Ecs.Add(la.Position, Ecs.Rot(la.Rotation, Ecs.Mul(j.fa.Position, sa)));
+                float ratio = SpringRatioAbout(em, j, axW, pivW, out var kg, out var m);
+                if (j.arm3)
+                {
+                    // 0.38.20: the 3-Axis's spring is soft about every axis: the stem's leans (the two axes across the stem) carry the load
+                    float3 p1 = Ecs.Rot(la.Rotation, j.fa.PerpendicularAxis); float pl = (float)System.Math.Sqrt(Ecs.Dot(p1, p1));
+                    if (pl > 1e-6f)
+                    {
+                        p1 = Ecs.Mul(p1, 1f / pl); var p2 = Ecs.Cross(axW, p1);
+                        foreach (var ax in new[] { p1, p2 })
+                        {
+                            float r = SpringRatioAbout(em, j, ax, pivW, out var kg2, out var m2);
+                            if (r > ratio) { ratio = r; kg = kg2; m = m2; }
+                        }
+                    }
+                }
+                j.springLoadKg = kg; j.springLoadM = m;
+                return (float)System.Math.Min(SpringMaxHz, hz * ratio);
+            }
+            catch (Exception ex) { if (j.warnings++ < 5) ModLog.Warn(j.name + " " + j.block.Index + ": spring load: " + ex.Message); return hz; }
+        }
+        static unsafe float SpringRatioAbout(EntityManager em, Joint j, float3 axW, float3 pivW, out float loadKg, out float loadM)
+        {
+            // 0.38.16b (the table's 2nd bearing stayed soft: its two parts were the 64 kg bracket and the 50 kg foot, but the whole table pushes
+            // through it): the LOAD of a side is everything connected to it through the other joints (the whole cluster), taken as one rigid
+            // lump about this joint's axis line; the solver's effective inertia is still that of the two parts the joint touches.
+            try
+            {
+                loadKg = 0f; loadM = 0f;
+                double invEff = 0, iLoad = 0;
+                for (int side = 0; side < 2; side++)
+                {
+                    var start = side == 0 ? j.partA : j.partB;
+                    // solver side: the part itself
+                    if (Ecs.HasC(em, start, Ecs.tiMass) && Ecs.HasC(em, start, Ecs.tiLT))
+                    {
+                        var pm0 = (PhysicsMass*)Ecs.RO(em, start, Ecs.tiMass); var lt0 = Ecs.LT(em, start);
+                        var l0 = Ecs.Rot(Ecs.Inv(Ecs.QMul(lt0.Rotation, pm0->Transform.rot)), axW);
+                        invEff += l0.x * l0.x * pm0->InverseInertia.x + l0.y * l0.y * pm0->InverseInertia.y + l0.z * l0.z * pm0->InverseInertia.z;
+                    }
+                    // load side: the cluster reached from this part without crossing this joint
+                    var seen = new HashSet<long> { Ecs.K(start) }; var queue = new List<Entity> { start };
+                    for (int qi = 0; qi < queue.Count && queue.Count < 512; qi++)
+                        foreach (var o in allJoints.Values)
+                        {
+                            if (o == j || (o.state != 2 && o.state != 4) || Ecs.IsNull(o.partA) || Ecs.IsNull(o.partB)) continue;
+                            Entity nx = Entity.Null;
+                            if (o.partA.Index == queue[qi].Index && o.partA.Version == queue[qi].Version) nx = o.partB;
+                            else if (o.partB.Index == queue[qi].Index && o.partB.Version == queue[qi].Version) nx = o.partA;
+                            if (Ecs.IsNull(nx) || !seen.Add(Ecs.K(nx))) continue;
+                            if (nx.Index == j.partA.Index && nx.Version == j.partA.Version || nx.Index == j.partB.Index && nx.Version == j.partB.Version) continue;   // a loop back to the other side
+                            queue.Add(nx);
+                        }
+                    double m = 0, iCmSum = 0; double3 mc = default;
+                    var bodies = new List<(double m, float3 c)>();
+                    foreach (var part in queue)
+                    {
+                        if (!Ecs.Alive(em, part) || !Ecs.HasC(em, part, Ecs.tiMass) || !Ecs.HasC(em, part, Ecs.tiLT)) continue;
+                        var pm = (PhysicsMass*)Ecs.RO(em, part, Ecs.tiMass); var lt = Ecs.LT(em, part); float sc = lt.Scale == 0f ? 1f : lt.Scale;
+                        RealBook(part, pm, out float invM, out float3 invI, out float3 com);
+                        if (!(invM > 0f)) continue;
+                        var l = Ecs.Rot(Ecs.Inv(Ecs.QMul(lt.Rotation, pm->Transform.rot)), axW);
+                        double realInv = l.x * l.x * invI.x + l.y * l.y * invI.y + l.z * l.z * invI.z;
+                        if (realInv > 1e-12) iCmSum += 1.0 / realInv;
+                        var cW = Ecs.Add(lt.Position, Ecs.Rot(lt.Rotation, Ecs.Mul(com, sc)));
+                        double mi = 1.0 / invM; m += mi; bodies.Add((mi, cW));
+                        mc.x += mi * cW.x; mc.y += mi * cW.y; mc.z += mi * cW.z;
+                    }
+                    if (!(m > 0)) continue;
+                    double iPiv = iCmSum;
+                    foreach (var bd in bodies)
+                    {
+                        var r = Ecs.Sub(bd.c, pivW); var perp = Ecs.Sub(r, Ecs.Mul(axW, Ecs.Dot(r, axW)));
+                        iPiv += bd.m * Ecs.Dot(perp, perp);
+                    }
+                    var cm = new float3 { x = (float)(mc.x / m), y = (float)(mc.y / m), z = (float)(mc.z / m) };
+                    var rc = Ecs.Sub(cm, pivW); var pc = Ecs.Sub(rc, Ecs.Mul(axW, Ecs.Dot(rc, axW)));
+                    if (iPiv > iLoad) { iLoad = iPiv; loadKg = (float)m; loadM = (float)System.Math.Sqrt(Ecs.Dot(pc, pc)); }
+                }
+                if (!(invEff > 1e-12) || !(iLoad > 0)) return 1f;
+                double ratio = System.Math.Sqrt(iLoad * invEff);   // sqrt(I_load / I_eff), >= 1
+                return (float)System.Math.Max(1.0, ratio);
+            }
+            catch (Exception ex) { loadKg = 0f; loadM = 0f; if (j.warnings++ < 5) ModLog.Warn(j.name + " " + j.block.Index + ": spring load: " + ex.Message); return 1f; }
+        }
+        /// <summary>Sag of the heavier side hanging alone on this spring (its weight at its distance from the axis), in degrees.</summary>
+        static float LoadSagDeg(Joint j)
+        {
+            if (!(j.springLoadKg > 0f) || !(j.springHz > 0f)) return 0f;
+            float w = 6.2831853f * j.springHz, d = System.Math.Max(0.05f, j.springLoadM);
+            return System.Math.Min(90f, 57.29578f * 9.81f / (w * w * d));   // m·g·d / ((2πf)²·m·d²), the own inertia left out (upper bound)
+        }
+        static PhysicsJoint SpringJoint(BodyFrame fa, BodyFrame fb, float hz, bool ball = false)
+        {
+            if (ball)
+            {
+                // 0.38.20 (Andre's form, D4: "the SPRING knob counts for the 3 turns"): the Arm Bearing 3-Axis — hard ball-and-socket, and the
+                // whole rotation (the head's turn and the stem's two leans) soft, held at the commanded pose by the same spring
+                var pf = PhysicsJoint.CreateFixed(fa, fb);
+                var cf = pf.m_Constraints;
+                if (cf.Length > 0 && cf.A.Type == ConstraintType.Angular) { var c0 = cf.A; c0.SpringFrequency = hz; c0.DampingRatio = SpringDamping; cf.A = c0; }
+                if (cf.Length > 1 && cf.B.Type == ConstraintType.Angular) { var c1 = cf.B; c1.SpringFrequency = hz; c1.DampingRatio = SpringDamping; cf.B = c1; }
+                if (cf.Length > 2 && cf.C.Type == ConstraintType.Angular) { var c2 = cf.C; c2.SpringFrequency = hz; c2.DampingRatio = SpringDamping; cf.C = c2; }
+                pf.m_Constraints = cf;
+                return pf;
+            }
+            var pj = PhysicsJoint.CreateHinge(fa, fb);
+            var c = pj.m_Constraints;
+            c.C = Constraint.Twist(0, new Unity.Physics.Math.FloatRange { Min = 0f, Max = 0f }, hz, SpringDamping);
+            c.Length = 3;
+            pj.m_Constraints = c;
+            return pj;
+        }
         static PhysicsJoint Build(Joint j, int mode, float target, float impulse, out int idx)
         {
             float imp = impulse <= 0f ? float.PositiveInfinity : impulse;
@@ -2114,7 +2260,7 @@ namespace CrapMechanics
             // reads 359 instead of -1 and does a full turn — the knuckle + wheel did a 360 at the start and went through the chassis
             // 0.26.0: rigid servo = weld at the requested angle (ServoStep redoes it every frame). Motor mode (shaft) is still a velocity
             // motor: there the right thing really is to spin freely with limited force, holding an angle is the servo's job.
-            else if (mode == 2 && Rigid) { idx = -1; return PhysicsJoint.CreateFixed(j.fa, j.fb); }
+            else if (mode == 2 && Rigid) { idx = -1; return j.springHz > 0f ? SpringJoint(j.fa, j.fb, EffHz(j), j.arm3) : PhysicsJoint.CreateFixed(j.fa, j.fb); }
             else if (mode == 2) { pj = PhysicsJoint.CreateAngularVelocityMotor(j.fa, j.fb, 0f, imp); t = ConstraintType.AngularVelocityMotor; }
             else { idx = -1; return PhysicsJoint.CreateHinge(j.fa, j.fb); }
             idx = FindMotor(pj, t);
@@ -2532,7 +2678,7 @@ namespace CrapMechanics
             // side A: top face of the block, from the physical pose (LocalTransform), not from LocalToWorld
             Ecs.Pose(em, j.block, out var posA, out var rotA);
             eA = Ecs.Rot(rotA, Ecs.UY); qA = Ecs.Rot(rotA, Ecs.UX); pA = Ecs.Add(posA, Ecs.Mul(eA, j.middle));
-            if (j.arm) ArmSideA(j, posA, rotA, ref pA, ref eA);   // 0.36.0: the Arm Bearing's head leans with its arm
+            if (j.arm) ArmSideA(j, posA, rotA, ref pA, ref eA, ref qA);   // 0.36.0: the Arm Bearing's head leans with its arm
             Ecs.Pose(em, j.neighbor, out var posV, out var rotV); var qiV = Ecs.Inv(rotV);
             // 0.7.10: ALWAYS recalculates when the garage allows it (before it was stored per neighbour block: if you changed the ship/car in the
             // garage, the blocks stayed the same entities and the old fit pulled the wheel to the old place)

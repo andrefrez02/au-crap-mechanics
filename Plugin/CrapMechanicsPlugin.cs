@@ -113,6 +113,7 @@ namespace CrapMechanics
             if (BearingSupport.Value == 0.5f) BearingSupport.Value = 1f;
             ServoGain = C.Bind("Bearing", "servo_gain", 8f, new ConfigDescription("Servo: how early it starts braking. It asks for this many rad/s per radian of error, capped by servo_speed, so braking only begins once the error is below servo_speed/servo_gain (with 3 and 8, about 21 degrees from the target). A heavy load overshoots and oscillates: LOWER this to start braking sooner", new AcceptableValueRange<float>(0.5f, 40f)));
             ServoSpeed = CfgMigration.Of(C, C.Bind("Bearing", "servo_speed", 3f, "Max speed (rad/s) of the servo (steering) moving to the requested angle (3 = about half a turn per second)"), "Bearing", "servo_velocidade");
+            JointSystem.SpringDamping = C.Bind("Bearing", "spring_damping", 0.5f, new ConfigDescription("Bearing SPRING knob (0.38.13): how fast the spring stops swinging (damping ratio: 1 = no bounce, 0.2 = bouncy). Takes effect when the spring is (re)made: turn the knob or launch again.", new AcceptableValueRange<float>(0.05f, 3f))).Value;
             ServoTipSpeed = C.Bind("Bearing", "servo_tip_speed", 4f, "Servo bearings (and the Gyro Bearing): top speed in m/s of the farthest block of the piece they turn. A big piece (a 12 t wing) then turns slower, so the game's joints in it are not torn apart by the turn; a small one (a steering knuckle) is still limited only by servo_speed. 0 = only servo_speed");   // 0.26.14
             ServoInvert = CfgMigration.Of(C, C.Bind("Bearing", "servo_invert", false, "true = inverts the direction the servo turns (if the steering is reversed)"), "Bearing", "servo_inverter");
             ServoDegrees = CfgMigration.Of(C, C.Bind("Bearing", "servo_degrees", 45f, "Servo angle (degrees) at signal 1 for bearings WITHOUT the side knob (old blueprints); bearings with the knob use the knob (10 to 360 degrees)"), "Bearing", "servo_graus");
@@ -741,7 +742,8 @@ namespace CrapMechanics
                 {
                     menuOpen = open; JointSystem.MenuBP = open;
                     ModLog.Info(open ? (bpOpen ? "blueprint" : "manual") + " menu OPEN: mod cycle paused" : "menu closed: mod cycle resumed");
-                    if (!open && bpWasOpen) JointSystem.Trail = 8;   // the "after BP load" trail only makes sense after the blueprint menu
+                    if (!open && bpWasOpen) JointSystem.Trail = 8;
+                    try { if (open && bpOpen && world != null && world.IsCreated) Chip.BpMenuOpened(world.EntityManager); else if (!open && bpWasOpen) Chip.BpMenuClosed(); } catch (Exception ex) { ModLog.Warn("blueprint ids: " + ex.Message); }   // 0.38.18   // the "after BP load" trail only makes sense after the blueprint menu
                     bpWasOpen = bpOpen;
                 }
             }

@@ -356,14 +356,14 @@ def generate_markers(content):
 # 0.19.2 (Andre: "the collisions are all square; in the game many follow the model and you can run a cable past a corner"): convex
 # colliders from the MODEL. The block is cut into horizontal slices where the cross-section changes a lot (wide base x round body) and each
 # slice becomes a convex hull (scipy). Compounds: the base stays a box, the round body leaves the corners free for cables.
-HULL_BLOCKS = ["SC_Bearing", "SC_GyroBearing", "SC_MotorSmall", "SC_MotorMedium", "SC_MotorLarge", "SC_MotorFuelSmall", "SC_MotorFuelMedium", "SC_MotorFuelLarge", "SC_Recoupler",
+HULL_BLOCKS = ["SC_WheelRail", "SC_Bearing", "SC_GyroBearing", "SC_MotorSmall", "SC_MotorMedium", "SC_MotorLarge", "SC_MotorFuelSmall", "SC_MotorFuelMedium", "SC_MotorFuelLarge", "SC_Recoupler",
                "SC_Differential", "SC_ShaftReverser", "SC_Piston", "SC_MiniPiston", "SC_MiniBearing", "SC_MiniGyroBearing", "SC_SlipRing", "SC_MiniSlipRing", "SC_PistonEnd", "SC_MiniPistonEnd",   # 0.20.0; 0.22.0/0.22.4: rings and tips
                "SC_Pedal", "SC_SteeringWheel", "SC_SingleCellBattery",   # 0.19.3
                "SC_BearingRing",
                "SC_RubberRamp1x1", "SC_RubberRamp1x2", "SC_RubberRamp1x4", "SC_RubberRamp8x8x4", "SC_RubberRamp4x8x4", "SC_RubberRamp4x4x4"]   # 0.37.0: the ramps (one hull = the wedge)   # 0.31.36: Bearing with Slip Ring (base, track, short disc and the still core inside the ring plate; the plate turns: no hull)
 # 0.31.36: extras that are PAINTABLE renderers (gen_prefabs paint_extras) and should look it in the inventory picture: drawn in the
 # paintable's light tone instead of the body's. Only the blocks listed here; every other icon is drawn exactly as before.
-ICON_PAINT_EXTRAS = {"SC_BearingRing": ("RingPaint",), "SC_BearingArm": ("ArmPaint",), "SC_CircuitChip": ("FramePaint",)}   # 0.36.0: + the Arm Bearing's head
+ICON_PAINT_EXTRAS = {"SC_BearingRing": ("RingPaint",), "SC_BearingArm": ("ArmPaint",), "SC_BearingArm3": ("ArmPaint",), "SC_CircuitChip": ("FramePaint",)}   # 0.36.0: + the Arm Bearing's head
 def _components(T):
     """T (n,3,3) -> list of index arrays of triangles connected by shared vertices (rounded to 0.01 mm)."""
     n = len(T)
@@ -511,7 +511,7 @@ def generate(content, ports_per_block=None, game_mesh=None):
         open(os.path.join(content, "Icons", name + ".png.meta"), "w", newline="\n").write(re.sub(r"^guid: [0-9a-f]+", "guid: " + guid(name + "_Icon"), meta_icon, flags=re.M))
         cols = []
         if name in HULL_BLOCKS:   # 0.19.2: convex hulls of the model (only body + paintable: the extras move)
-            hl = [models_v2.HULL_OVERRIDE[name]] if name in models_v2.HULL_OVERRIDE else hulls([body, paint_])   # 0.37.4: the rubber ramps bring their own hull
+            hl = (models_v2.HULL_OVERRIDE[name] if isinstance(models_v2.HULL_OVERRIDE[name], list) else [models_v2.HULL_OVERRIDE[name]]) if name in models_v2.HULL_OVERRIDE else hulls([body, paint_])   # 0.37.4: the rubber ramps bring their own hull
             # 0.31.28: two hulls of the same volume can swap places between runs (float noise in the sort): the prefab lists every
             # _Col file anyway, so when the files already hold the same set of hulls they are all kept
             same_set = _same_hull_set(content, name, hl)

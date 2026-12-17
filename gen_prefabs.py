@@ -394,6 +394,7 @@ def blocks():
     KNOB_MIN_MINI = {"KnobMin": ("knob", (-150, 0, 0), (150, 0, 0), (0.028, 0, 0.125, (-0.007, 0, 0))),
                      "KnobSpeed": ("knob", (-150, 0, 0), (150, 0, 0), (0.028, 0, 0.0, (0.007, 0, 0)))}   # 0.32.10: + the SPEED knob (+X face, turns in X; 0 = the config's speed)
     KNOB_MIN["KnobSpeed"] = KNOB_MIN_MINI["KnobSpeed"]
+    SPRING_IN = dict(**{"SwitchIn": ("switch", (0, 0, 20), (0, 0, -20), ((-0.012, 0, 0), (0, 0, 0), (0.03, 0.05, 0.05), 0))}, **{"KnobSpring": ("knob", (-150, 0, 0), (150, 0, 0), (0.028, 0, 0.0, (0.007, 0, 0)))})   # 0.38.13/0.38.19: input switch on -X by the side input + SPRING knob on +X
     r["SC_Piston"] = prefab("SC_Piston", (0.5, 0.5, 0.5), 80, [(0, fs["-Y"]), (3, fs["+Y"])],
                             [((0.1875, -0.1875, 0.1875), 0, 0), ((0.1875, -0.1875, -0.1875), 0, 2)] + PASSAGE_4X,
                             levers={"Knob": ("knob", (0, 0, -150), (0, 0, 150), (0.028, 0, 1.0, (0, 0, 0.007)))})
@@ -425,11 +426,13 @@ def blocks():
     fs = dict(faces_((0.5, 0.5, 0.5)))
     r["SC_Bearing"] = prefab("SC_Bearing", (0.5, 0.5, 0.5), 40, [(0, fs["-Y"]), (3, fs["+Y"])],
                              [((x, -0.1875, z), 3, 10) for x, z in ((-0.0625, -0.0625), (0.0625, -0.0625), (0.0625, 0.0625), (-0.0625, 0.0625))] + PASSAGE_4 + EXIT_ANG + SIDE_IN,
-                             levers=dict({"Knob": ("knob", (0, 0, -150), (0, 0, 150), (0.028, 0, 0.1, (0, 0, 0.007)))}, **{"Switch": SW_BEARING["switch"]}, **KNOB_MIN, **SW_IN))   # 0.19.2: servo angle knob (continuous, default 0.1 = 45 degrees); 0.19.3: turns in Z (panel +Z)   # 0.15.0: ports WITHOUT a KIND (shaft = motor, data = servo); 0.17.1: half orange half purple plug (10)
+                             levers=dict({"Knob": ("knob", (0, 0, -150), (0, 0, 150), (0.028, 0, 0.1, (0, 0, 0.007)))}, **{"Switch": SW_BEARING["switch"]}, **KNOB_MIN,
+                                         **{"SwitchIn": ("switch", (0, 0, 20), (0, 0, -20), ((-0.012, 0, 0), (0, 0, 0), (0.03, 0.05, 0.05), 0))},   # 0.38.14: the input switch on the -X face
+                                         **{"KnobSpring": ("knob", (-150, 0, 0), (150, 0, 0), (0.028, 0, 0.0, (0.007, 0, 0)))}))   # 0.38.14: SPRING knob on the +X face   # 0.38.13: SPRING knob (-X face, 0 = off)   # 0.19.2: servo angle knob (continuous, default 0.1 = 45 degrees); 0.19.3: turns in Z (panel +Z)   # 0.15.0: ports WITHOUT a KIND (shaft = motor, data = servo); 0.17.1: half orange half purple plug (10)
     # 0.19.14: Gyro Bearing — same block, the servo aims by itself to keep the top side level (Gyro.cs); signal = offset
     r["SC_GyroBearing"] = prefab("SC_GyroBearing", (0.5, 0.5, 0.5), 40, [(0, fs["-Y"]), (3, fs["+Y"])],
                                  [((x, -0.1875, z), 3, 10) for x, z in ((-0.0625, -0.0625), (0.0625, -0.0625), (0.0625, 0.0625), (-0.0625, 0.0625))] + PASSAGE_4 + EXIT_ANG + SIDE_IN,
-                                 levers=dict({"Knob": ("knob", (0, 0, -150), (0, 0, 150), (0.028, 0, 0.1, (0, 0, 0.007)))}, **{"Switch": SW_BEARING["switch"]}, **KNOB_MIN, **SW_IN))
+                                 levers=dict({"Knob": ("knob", (0, 0, -150), (0, 0, 150), (0.028, 0, 0.1, (0, 0, 0.007)))}, **{"Switch": SW_BEARING["switch"]}, **KNOB_MIN, **SPRING_IN))   # 0.38.19: + SPRING knob
     # 0.31.36 (Andre: "a bearing with the slip ring built in"): Bearing with Slip Ring. The name starts with "SC_Bearing" and does NOT end in
     # "SlipRing" on purpose (plugin, SlipRings.cs: NOutputs goes by the first, "a standalone ring" by the second). Same base as SC_Bearing
     # (4 servo inputs underneath, 4 pass-through ports on -Z, knob, switch, lock LED, angle output LAST); the top quarter (y 0.125..0.25) is the
@@ -441,7 +444,7 @@ def blocks():
     RING_PORTS = [((-0.1875, _mv.BEARING_RING_Y, z), 1, 5) for z in (-0.0625, 0.0625)] + [((0.1875, _mv.BEARING_RING_Y, z), 0, 5) for z in (-0.0625, 0.0625)]
     r["SC_BearingRing"] = prefab("SC_BearingRing", (0.5, 0.5, 0.5), 44, [(0, fs["-Y"]), (3, fs["+Y"])],
                                  [((x, -0.1875, z), 3, 10) for x, z in ((-0.0625, -0.0625), (0.0625, -0.0625), (0.0625, 0.0625), (-0.0625, 0.0625))] + PASSAGE_4 + RING_PORTS + EXIT_ANG + SIDE_IN,
-                                 levers=dict({"Knob": ("knob", (0, 0, -150), (0, 0, 150), (0.028, 0, 0.1, (0, 0, 0.007)))}, **{"Switch": SW_BEARING["switch"]}, **KNOB_MIN, **SW_IN),
+                                 levers=dict({"Knob": ("knob", (0, 0, -150), (0, 0, 150), (0.028, 0, 0.1, (0, 0, 0.007)))}, **{"Switch": SW_BEARING["switch"]}, **KNOB_MIN, **SPRING_IN),
                                  paint_extras=("RingPaint",))
     # 0.36.0 (Andre: "a new bearing ... basically two bearings in one, only with a moving stem at a set angle"): Arm Bearing. The name starts
     # with "SC_Bearing" (SlipRings.NOutputs / NPassThrough as a Bearing). The Bearing's ports in the Bearing's order — 4 inputs underneath,
@@ -455,9 +458,23 @@ def blocks():
     abt = _mv.ARM_BASE_TOP
     r["SC_BearingArm"] = prefab("SC_BearingArm", (0.5, 0.5, 0.5), 45, [(0, fs["-Y"]), (3, fs["+Y"])],
                                 ARM_PORTS + [((x, -0.1875, z), 3, 10) for x, z in ((-0.0625, -0.0625), (0.0625, -0.0625), (0.0625, 0.0625), (-0.0625, 0.0625))] + PASSAGE_4 + EXIT_ANG + SIDE_IN,
-                                levers=dict({"Knob": ("knob", (0, 0, -150), (0, 0, 150), (0.028, 0, 0.1, (0, 0, 0.007)))}, **{"Switch": SW_BEARING["switch"]}, **KNOB_MIN, **SW_IN, **KNOB_ARM),
+                                levers=dict({"Knob": ("knob", (0, 0, -150), (0, 0, 150), (0.028, 0, 0.1, (0, 0, 0.007)))}, **{"Switch": SW_BEARING["switch"]}, **KNOB_MIN, **SPRING_IN, **KNOB_ARM),
                                 paint_extras=("ArmPaint",),
                                 box_collider=[((0, (abt - 0.25) / 2, 0), (0.5, abt + 0.25, 0.5)), ((0, (abt + 0.155) / 2, 0), (0.5, 0.155 - abt, 0.25))])   # 0.37.1: the yoke's box = the cheeks (the pivot is at the centre now)
+    # 0.38.20: Arm Bearing 3-Axis (models_v2.arm3_bearing). Ports: the stem's four FIRST (0 forward/back input, 1 its angle output on -X;
+    # 2 sideways input, 3 its angle output on -Z — upper row y -0.0625), then the Bearing's own in the Bearing's order. Knobs: forward/back
+    # on +X (turn in X), right/left on +Z (turn in Z), 0..60 degrees (default 0.5 = 30). Collider: the base only (the stem has none).
+    ARM3_PORTS = [((-0.1875, _mv.ARM3_ROW2, 0.0625), 1, 0), ((-0.1875, _mv.ARM3_ROW2, -0.0625), 1, 1),
+                  ((-0.0625, _mv.ARM3_ROW2, -0.1875), 5, 0), ((0.0625, _mv.ARM3_ROW2, -0.1875), 5, 1)]
+    KNOB_ARM3 = {"KnobArmMax": ("knob", (-150, 0, 0), (150, 0, 0), (0.028, 0, 0.5, (0.007, 0, 0))),
+                 "KnobArmMin": ("knob", (-150, 0, 0), (150, 0, 0), (0.028, 0, 0.5, (0.007, 0, 0))),
+                 "KnobArm2Max": ("knob", (0, 0, -150), (0, 0, 150), (0.028, 0, 0.5, (0, 0, 0.007))),
+                 "KnobArm2Min": ("knob", (0, 0, -150), (0, 0, 150), (0.028, 0, 0.5, (0, 0, 0.007)))}
+    r["SC_BearingArm3"] = prefab("SC_BearingArm3", (0.5, 0.5, 0.5), 50, [(0, fs["-Y"]), (3, fs["+Y"])],
+                                 ARM3_PORTS + [((x, -0.1875, z), 3, 10) for x, z in ((-0.0625, -0.0625), (0.0625, -0.0625), (0.0625, 0.0625), (-0.0625, 0.0625))] + PASSAGE_4 + EXIT_ANG + SIDE_IN,
+                                 levers=dict({"Knob": ("knob", (0, 0, -150), (0, 0, 150), (0.028, 0, 0.1, (0, 0, 0.007)))}, **{"Switch": SW_BEARING["switch"]}, **KNOB_MIN, **SPRING_IN, **KNOB_ARM3),
+                                 paint_extras=("ArmPaint",),
+                                 box_collider=[((0, (_mv.ARM3_BASE_TOP - 0.25) / 2, 0), (0.5, _mv.ARM3_BASE_TOP + 0.25, 0.5))])
     # motors: size of the Rechargeable Batteries of the same level (Andre, 25/09: the thruster-sized ones were oversized);
     # mass, consumption and force stay those of the Electric Thrusters. Glue on all 6 faces. Face +X, bottom row:
     # input and power at the -Z corner (side by side, like the thruster), output at the +Z corner.
@@ -607,6 +624,9 @@ def blocks():
         low = [(x, -0.25, z) for x, _, z in q]; above = [(x, 0.25, z) for x, _, z in q]
         # 0.12.14 (Andre): only the inner side (-Y, flange) glues — the wheel has a right side to fit
         r[name] = prefab(name, (box, 0.5, box), mass, [(0, low)], [], convex=True, only_paintable=True, body_scale=(1, 1, 1))
+    # 0.38.21: Rail Wheel (models_v2.rail_wheel): 0.5 m cube, glue on the inner face (-Y) only, colliders = its three cylinders (HULL_OVERRIDE)
+    fw = dict(faces_((0.5, 0.5, 0.5)))
+    r["SC_WheelRail"] = prefab("SC_WheelRail", (0.5, 0.5, 0.5), 12, [(0, fw["-Y"])], [])
     # 0.31.28 Rubber Seal (Andre, 22/11), redone: the sizes of the game's pipes (normal: 0.25 x 0.25 x 1 / 0.5 / 0.25, length along Z, pivot at
     # the centre — _bounds and _uiPreviewBounds = SC_PipeFull/Half/Quarter) and of the MicroFrames (mini: 0.125 x 0.125 x 0.5 / 0.25 / 0.125 =
     # SC_MFA1x4/1x2/1x1); corners = a 0.25 / 0.125 cube. The garage places by _bounds on the 0.125 grid (GarageTransform: min corner of the
@@ -1222,7 +1242,7 @@ def _mesh(d, guid):
 # The ones that are already symmetric (or depend on game parts) point to themselves: pedal, steering wheel, turret seat, tanks.
 TO_MIRROR = ["SC_Piston", "SC_MiniPiston", "SC_MiniBearing", "SC_Bearing", "SC_MotorSmall", "SC_MotorMedium", "SC_MotorLarge",   # 0.20.0: + single piston, minis
             "SC_MotorFuelSmall", "SC_MotorFuelMedium", "SC_MotorFuelLarge", "SC_Recoupler", "SC_Differential", "SC_ShaftReverser",
-            "SC_SingleCellBattery", "SC_LongRangeTransmitter", "SC_SolarPanelMini", "SC_Beacon"] + [n for n, _, _ in WHEELS] + ["SC_BearingRing", "SC_Gyroscope", "SC_ReactionWheel", "SC_BearingArm"]   # 0.31.36: Bearing with Slip Ring (last, so the order of the others stays)   # 0.19.0; 0.19.2: beacon + wheels; 0.27.0: the wheels were missing from the list (the game still had their 0.19 "... M" prefabs)
+            "SC_SingleCellBattery", "SC_LongRangeTransmitter", "SC_SolarPanelMini", "SC_Beacon"] + [n for n, _, _ in WHEELS] + ["SC_BearingRing", "SC_BearingArm3", "SC_Gyroscope", "SC_ReactionWheel", "SC_BearingArm"]   # 0.31.36: Bearing with Slip Ring (last, so the order of the others stays)   # 0.19.0; 0.19.2: beacon + wheels; 0.27.0: the wheels were missing from the list (the game still had their 0.19 "... M" prefabs)
 S_COL_CONVX_ = -1838397108
 NO_MIRROR = ["ce137a3da99fda244ac2396b5fcd1c7c", M_BATTERY_IND]   # meshes the M version keeps (Wireless Transmitter screen, like the game's M; 0.19.14: battery charge bar — the game scales x from 0 to 1 from the position, mirrored it ended up outside the block, like the game's M doesn't mirror it)
 
@@ -1342,7 +1362,7 @@ if __name__ == "__main__":
         meta = os.path.join(folder, name + ".prefab.meta")
         if not os.path.exists(meta):
             # 0.32.0: the new blocks get a GUID from the name too (deterministic); the older ones already have their .meta
-            g = hashlib.md5(("crapmechanics|prefab|" + name).encode()).hexdigest() if name.endswith(" M") or name in ("SC_RemoteComputer", "SC_PhoneDock", "SC_BearingRing", "SC_PilotSeat", "SC_Gyroscope", "SC_ReactionWheel", "SC_Suspension", "SC_Stabilizer", "SC_BearingArm", "SC_MiniStabilizer") or name.startswith(("SC_RubberTile", "SC_RubberRamp", "SC_RubberBlock", "SC_CircuitChip", "SC_ChipPin")) else uuid.uuid4().hex
+            g = hashlib.md5(("crapmechanics|prefab|" + name).encode()).hexdigest() if name.endswith(" M") or name in ("SC_RemoteComputer", "SC_PhoneDock", "SC_BearingRing", "SC_PilotSeat", "SC_Gyroscope", "SC_ReactionWheel", "SC_Suspension", "SC_Stabilizer", "SC_BearingArm", "SC_MiniStabilizer", "SC_BearingArm3", "SC_WheelRail") or name.startswith(("SC_RubberTile", "SC_RubberRamp", "SC_RubberBlock", "SC_CircuitChip", "SC_ChipPin")) else uuid.uuid4().hex
             with open(meta, "w", newline="\n") as f:
                 f.write("fileFormatVersion: 2\nguid: %s\nPrefabImporter:\n  externalObjects: {}\n  userData: \n  assetBundleName: \n  assetBundleVariant: \n" % g)
         print(name, len(txt), "bytes")

@@ -493,6 +493,7 @@ namespace CrapMechanics
             if (!UIOpen()) { refreshMenu = false; return; }
             if (refreshMenu) { refreshMenu = false; RefreshMenu(); }
             try { if (ButtonsCfg == null || ButtonsCfg.Value) { UiStep(dt); HoverStep(); } } catch (Exception ex) { if (uiErr++ < 3) ModLog.Warn("share: menu buttons: " + ex); }
+            try { Chip.BpMenuFrame(dt); } catch (Exception) { }   // 0.38.18: which blueprint a click loads
             if (InputKeys.Pressed(Chip.MakeKey) && !InputKeys.Holding(Key.LeftCtrl) && !InputKeys.Holding(Key.RightCtrl)) Chip.MenuKey();   // 0.38.9: Circuit Chip from a blueprint
             ParseKey(); if (key == Key.None) return;
             if (!InputKeys.Pressed(key) || !Mod(ctrl, Key.LeftCtrl, Key.RightCtrl) || !Mod(shift, Key.LeftShift, Key.RightShift) || !Mod(alt, Key.LeftAlt, Key.RightAlt)) return;

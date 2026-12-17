@@ -22,9 +22,9 @@ namespace CrapMechanics
     {
         public static bool Enabled = true;   // [General] inventory_groups
         static readonly string[][] Groups = {
-            new[] { "SC_Bearing", "SC_MiniBearing", "SC_GyroBearing", "SC_MiniGyroBearing", "SC_BearingRing", "SC_BearingArm", "SC_Piston", "SC_MiniPiston", "SC_PistonEnd", "SC_MiniPistonEnd", "SC_Suspension", "SC_SlipRing", "SC_MiniSlipRing", "SC_Recoupler" },   // 0.33.1: + Suspension
+            new[] { "SC_Bearing", "SC_MiniBearing", "SC_GyroBearing", "SC_MiniGyroBearing", "SC_BearingRing", "SC_BearingArm", "SC_BearingArm3", "SC_Piston", "SC_MiniPiston", "SC_PistonEnd", "SC_MiniPistonEnd", "SC_Suspension", "SC_SlipRing", "SC_MiniSlipRing", "SC_Recoupler" },   // 0.33.1: + Suspension
             new[] { "SC_MotorSmall", "SC_MotorMedium", "SC_MotorLarge", "SC_MotorFuelSmall", "SC_MotorFuelMedium", "SC_MotorFuelLarge", "SC_DriveShaft", "SC_Differential", "SC_ShaftReverser", "SC_ShaftTransmitter" },
-            new[] { "SC_WheelSportsSmall", "SC_WheelSportsMedium", "SC_WheelSportsLarge", "SC_WheelOffroadSmall", "SC_WheelOffroadMedium", "SC_WheelOffroadLarge" },
+            new[] { "SC_WheelSportsSmall", "SC_WheelSportsMedium", "SC_WheelSportsLarge", "SC_WheelOffroadSmall", "SC_WheelOffroadMedium", "SC_WheelOffroadLarge", "SC_WheelRail" },
             new[] { "SC_SteeringWheel", "SC_Pedal", "SC_TurretSeat", "SC_PilotSeat", "SC_RemoteComputer", "SC_PhoneDock" },
             new[] { "SC_Gyroscope", "SC_ReactionWheel", "SC_Stabilizer", "SC_MiniStabilizer", "SC_CircuitChip", "SC_ChipPin", "SC_ChipPinPower" },   // 0.38.0: + Circuit Chip   // 0.33.1: + Stabilizer
             new[] { "SC_SingleCellBattery", "SC_SolarPanelMini", "SC_LongRangeTransmitter", "SC_Beacon", "SC_MiniElectricThruster" },

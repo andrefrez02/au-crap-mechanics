@@ -65,6 +65,16 @@ namespace CrapMechanics
             if (name.Length == 0) map.Remove(k); else map[k] = name;
             Version++; Save(); return true;
         }
+        public static bool HasGuid(string g) { Load(); string p = g + "|"; foreach (var k in map.Keys) if (k.StartsWith(p, StringComparison.Ordinal)) return true; return false; }
+        /// <summary>0.38.18: copies every name of oldG to newG. Returns how many.</summary>
+        public static int CopyGuid(string oldG, string newG)
+        {
+            Load(); var add = new List<(string, string)>(); string p = oldG + "|";
+            foreach (var kv in map) if (kv.Key.StartsWith(p, StringComparison.Ordinal)) add.Add((newG + kv.Key.Substring(oldG.Length), kv.Value));
+            foreach (var (k, v) in add) map[k] = v;
+            if (add.Count > 0) { Version++; Save(); }
+            return add.Count;
+        }
         /// <summary>0.31.40 (Ship Share): a copy of every name (key = "{SCGuid}|ch" or "{SCGuid}|r{n}").</summary>
         public static Dictionary<string, string> Snapshot() { Load(); return new Dictionary<string, string>(map); }
         /// <summary>0.31.40 (Ship Share): names that came with an imported ship (new SCGuids: nothing of the player's is replaced). Saved at once.</summary>

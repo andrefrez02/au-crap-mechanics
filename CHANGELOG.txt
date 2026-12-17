@@ -1,3 +1,11 @@
+Version 0.38.22
+
+Needs the new asset bundle (Modkit Build): the new blocks and the bearings' new knob come with it.
+New block: Arm Bearing 3-Axis (normal + M). A ball joint on a bearing: the stem leans forward/back and left/right, each by its own data input (-1..1) between its own two knobs (0 to 60 degrees each way), with an angle output for each lean; the head at its tip turns like a Bearing (the Bearing's base, ports, knobs and switches, a bit taller). With the SPRING knob on, the head's turn and both leans are one spring around where they are held: an ankle for a mech.
+New block: Rail Wheel. A 50 cm steel wheel, 37.5 cm long, with 9 cm flanges on both sides and 29 cm between them, for a rail 2 MicroFrame cells wide (gates, carts). It goes on top of a Bearing like the other wheels and glues by its inner side; its colliders are the tread and the two flanges.
+Bearing, Gyro Bearing, Bearing with Slip Ring and Arm Bearing: a SPRING knob (+X face; 0 = off, then 0.5 to 6 Hz). With no signal the bearing holds the middle like a spring: pushed, it gives and comes back; with a signal it is a soft servo. A torsion coil shows on the block while the spring is on. The input switch moved to the -X face, next to the side input. The strength is set for the load the bearing really carries (everything beyond it, not just the piece next to it), so the same knob behaves the same on a light arm and under a whole mech; its tooltip says how many degrees it gives with the weight 1 m from the axis. [Bearing] spring_damping sets the bounce.
+Knob values and names (Remote Computer) are kept when a blueprint is added to a garage that already has something (the game gives every block of the copy a new id): the mod finds the copy, matches it to the blueprint file and carries the values over. The Mini Bearings have no SPRING knob (no free face).
+
 Version 0.38.12
 
 Stabilizer and Mini Stabilizer: the HEADING input turns the part with HOLD HEADING off too (2Cent: "it needs one more axis so I can rotate my mech"): a turn rate up to +-[Stabilizer] turn_speed (45 degrees per second), + = counter-clockwise seen from above; back to 0, the turning is stopped and the heading is free again. With HOLD HEADING on it turns the held heading, as before. Levelling still comes first.

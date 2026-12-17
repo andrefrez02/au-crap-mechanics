@@ -344,6 +344,9 @@ MINI_KNOB_MIN_YZ = (-0.0625, -0.0625)   # 0.33.0: off the centre (was z 0) — t
 # port that is not open closes"): ONE more servo input on the -X face, an input SWITCH on the +X face next to the SPEED knob (down = the
 # bottom inputs, up = the side input) and two lids the plugin slides over the closed side (JointInputs.cs).
 BEARING_SPEED_Z = -0.0625               # the SPEED knob moves off the centre (was z 0): the switch takes the other half
+BEARING_SPRING_Z = -0.0625              # 0.38.13: the SPRING knob, -X face (the plain Bearing only, for now)
+BEARING_COIL_Y = -0.045                 # 0.38.13: the torsion coil around the track (shown with the spring on)
+ARM_COIL_Y = -0.09                      # 0.38.19: the Arm Bearing's coil, just above its lower base (the plugin finds both heights)
 BEARING_INSW = {1.0: (-0.16, 0.0625), 0.5: (-0.0625, 0.0625)}   # (y, z) of the input switch on the +X face
 LID_HIDE = 0.03                         # how far inside the block an open port's lid waits (behind the pocket's bottom, 2 cm deep)
 def port_lid(m, axis_v, sign, at=(0.0, 0.0, 0.0)):
@@ -405,7 +408,7 @@ def switch_panel(c, pos, axis_v, scl=1.0, sfx="Switch"):
 
 GYRO_GREEN = (56, 168, 96, 54)   # 0.19.14: Gyro Bearing ring
 BEARING_RING_Y = 0.1875   # 0.31.36: centre of the built-in ring plate of SC_BearingRing (block y 0.125..0.25); the plugin (RingVisual.RingY) looks for the two ring renderers at (0, this, 0)
-def bearing(ports=None, spin=False, s=1.0, ring=False):
+def bearing(ports=None, spin=False, s=1.0, ring=False, spring=False):
     """s = scale (1 = 0.5 m; 0.5 = Mini Bearing / Mini Gyro Bearing of 0.25 m, 0.20.0 — a single input, knob and LED at real size).
     ring (0.31.36, Andre: "a bearing with the slip ring built in", s = 1 only): the still disc stops at y 0.124 and the top quarter of the
     block (y 0.125..0.25) is a Slip Ring plate (slip_ring(), the same look as SC_SlipRing) with the 4 ring ports on its +-X faces. The plate
@@ -431,7 +434,8 @@ def bearing(ports=None, spin=False, s=1.0, ring=False):
     # 0.32.0: on the mini the -X face gets the panel of the MIN knob instead of the vents
     side_mx = side if s >= 1 else [centered_recess(MINI_KNOB_MIN_YZ[0], MINI_KNOB_MIN_YZ[1], 0.075, 0.075, 0.006 * s, PAINT, DARK)]
     # 0.33.0: with the side input the bearing's -X vents shrink to the half the port leaves free (3 slots); the mini's MIN knob shares the face
-    if rec_xn and s >= 1: side_mx = rec_xn + [centered_recess(-0.16, -0.0925, 0.09, 0.125, 0.006, PAINT, DARK, [centered_recess(-0.16, z, 0.05, 0.02, 0.012, BLACK, DARK) for z in (-0.1325, -0.0925, -0.0525)])]
+    if rec_xn and s >= 1 and spring: side_mx = rec_xn + [centered_recess(-0.16, BEARING_SPRING_Z, 0.09, 0.09, 0.006, PAINT, DARK)]   # 0.38.13: the panel of the input switch (0.38.14; the SPRING knob went to +X)
+    elif rec_xn and s >= 1: side_mx = rec_xn + [centered_recess(-0.16, -0.0925, 0.09, 0.125, 0.006, PAINT, DARK, [centered_recess(-0.16, z, 0.05, 0.02, 0.012, BLACK, DARK) for z in (-0.1325, -0.0925, -0.0525)])]
     elif rec_xn: side_mx = rec_xn + side_mx
     # 0.32.10 (a player, via Andre: "the bearing settings should be on it"): the +X face gets the SPEED knob's panel — on the bearing the vent panel
     # keeps its two outer slots, on the mini a square panel like the MIN knob's on the other side
@@ -495,13 +499,28 @@ def bearing(ports=None, spin=False, s=1.0, ring=False):
     # LidDown — one cap per bottom input — rests hidden LID_HIDE inside the block. The plugin slides them (JointInputs.cs).
     side_in = [q for q in (ports or []) if q[1] == 1 and q[0][1] < 0]
     if side_in:
-        extras_.append(switch_side(c, (h - 0.006 * s, BEARING_INSW[s][0], BEARING_INSW[s][1]), 1, 1.0 if s >= 1 else 0.85))
+        # 0.38.14 (Andre: "put the side port's switch next to the side port, take the knob to the other side"): on the Bearing with the SPRING
+        # knob the input switch sits on the -X face, by the side input, and the SPRING knob on the +X face where the switch was
+        if spring and s >= 1: extras_.append(switch_side(c, (-(h - 0.006), BEARING_INSW[s][0], BEARING_SPRING_Z), -1, 1.0))   # 0.38.19: + Gyro Bearing and Bearing with Slip Ring
+        else: extras_.append(switch_side(c, (h - 0.006 * s, BEARING_INSW[s][0], BEARING_INSW[s][1]), 1, 1.0 if s >= 1 else 0.85))
         lid = Mesh(); port_lid(lid, 0, -1)
         extras_.append(("LidSide", lid, (-h, side_in[0][0][1], side_in[0][0][2]), (1, 1, 1)))
         down = Mesh()
         for q in ports:
             if q[1] == 3: port_lid(down, 1, -1, (q[0][0], 0.0, q[0][2]))
         extras_.append(("LidDown", down, (0.0, -h + LID_HIDE, 0.0), (1, 1, 1)))
+    if spring and s >= 1:
+        # 0.38.13 (Andre: "a spring mode on the bearings, with the suspension built into the block when it is on"): the SPRING knob on the -X face
+        # (where the vents were, mirroring the SPEED knob) and a torsion coil around the track, drawn only while the spring is on (the plugin
+        # hides it otherwise). The coil sits at (0, BEARING_COIL_Y, 0); the plugin finds it there.
+        extras_.append(knob_side(c, (h - 0.006, -0.16, BEARING_INSW[s][1]), 1, sfx="KnobSpring"))
+        coil = Mesh(); R, rw, turns, L = 0.2475, 0.0025, 4.0, 0.06
+        n = int(turns * 24); pts = []
+        for k in range(n + 1):
+            t = k / n; a = 2 * math.pi * turns * t
+            pts.append((R * math.cos(a), -L / 2 + rw + (L - 2 * rw) * t, R * math.sin(a)))
+        coil.tube(pts, rw, SPRING, n=6, elbows=False)
+        extras_.append(("Coil", coil, (0.0, BEARING_COIL_Y, 0.0), (1, 1, 1)))
     if ring:
         # 0.31.36: the ring plate = slip_ring() as it is, with the +-X ports brought to the plate's own space. Two extras, ALWAYS the last two.
         rb, rp, _ = slip_ring([((q[0], q[1] - BEARING_RING_Y, q[2]), d, t) for q, d, t in (ports or []) if d in (0, 1) and q[1] > 0], 0.5)   # 0.33.0: q[1] > 0 = the ring plate's own ports, not the base's side input
@@ -539,7 +558,7 @@ def arm_bearing(ports=None):
     rec_xn = ports_on_face(c, base_ports, 0, -1, -h)
     side = [centered_recess(-0.16, 0, 0.09, 0.32, 0.006, PAINT, DARK, [centered_recess(-0.16, z, 0.05, 0.02, 0.012, BLACK, DARK) for z in (-0.1, -0.05, 0, 0.05, 0.1)])]
     side_mx = side
-    if rec_xn: side_mx = rec_xn + [centered_recess(-0.16, -0.0925, 0.09, 0.125, 0.006, PAINT, DARK, [centered_recess(-0.16, z, 0.05, 0.02, 0.012, BLACK, DARK) for z in (-0.1325, -0.0925, -0.0525)])]
+    if rec_xn: side_mx = rec_xn + [centered_recess(-0.16, BEARING_SPRING_Z, 0.09, 0.09, 0.006, PAINT, DARK)]   # 0.38.19: the input switch's panel (the SPRING knob took its place on +X)
     sy_ = BEARING_SPEED_Y[s]
     side_px = [centered_recess(sy_, 0, 0.09, 0.32, 0.006, PAINT, DARK, [centered_recess(sy_, z, 0.05, 0.02, 0.012, BLACK, DARK) for z in (-0.135, 0.135)])]
     p.chamfered_box(-h, h, -h, ARM_BASE_TOP, -h, h, PAINT, top=0.005, base=0.006, vert=0.015,
@@ -572,13 +591,23 @@ def arm_bearing(ports=None):
     extras_.append(knob_side(c, (h - 0.006, BEARING_SPEED_Y[s], BEARING_SPEED_Z), 1, sfx="KnobSpeed"))
     side_in = [q for q in base_ports if q[1] == 1]
     if side_in:
-        extras_.append(switch_side(c, (h - 0.006, BEARING_INSW[s][0], BEARING_INSW[s][1]), 1, 1.0))
+        extras_.append(switch_side(c, (-(h - 0.006), BEARING_INSW[s][0], BEARING_SPRING_Z), -1, 1.0))   # 0.38.19: by the side input, like the Bearing's
         lid = Mesh(); port_lid(lid, 0, -1)
         extras_.append(("LidSide", lid, (-h, side_in[0][0][1], side_in[0][0][2]), (1, 1, 1)))
         down = Mesh()
         for q in base_ports:
             if q[1] == 3: port_lid(down, 1, -1, (q[0][0], 0.0, q[0][2]))
         extras_.append(("LidDown", down, (0.0, -h + LID_HIDE, 0.0), (1, 1, 1)))
+    # 0.38.19: the SPRING knob (+X face, where the input switch was) and a torsion coil just above the lower base (it shows through
+    # between the cheeks and the rails; drawn only with the spring on)
+    extras_.append(knob_side(c, (h - 0.006, -0.16, BEARING_INSW[s][1]), 1, sfx="KnobSpring"))
+    coil = Mesh(); R, rw, turns, Lc = 0.2475, 0.0025, 2.0, 0.03
+    n = int(turns * 24); pts = []
+    for k in range(n + 1):
+        t = k / n; a = 2 * math.pi * turns * t
+        pts.append((R * math.cos(a), -Lc / 2 + rw + (Lc - 2 * rw) * t, R * math.sin(a)))
+    coil.tube(pts, rw, SPRING, n=6, elbows=False)
+    extras_.append(("Coil", coil, (0.0, ARM_COIL_Y, 0.0), (1, 1, 1)))
     # the arm's own knobs (+X cheek)
     extras_.append(knob_side(c, (h - 0.006, ARM_KNOB_Y, 0.0625), 1, sfx="KnobArmMax"))
     extras_.append(knob_side(c, (h - 0.006, ARM_KNOB_Y, -0.0625), 1, sfx="KnobArmMin"))
@@ -601,6 +630,97 @@ def arm_bearing(ports=None):
     extras_.append(("ArmPaint", ap2, (0.0, ARM_PIVOT_Y + ARM_VIS_Y, 0.0), (1, 1, 1)))
     return c, p, extras_
 
+
+
+# ------------------------------------------------------------------ 0.38.20 Arm Bearing 3-Axis (Andre's form: D1 b "a ball (joystick)", D2 a
+# two inputs with MAX/MIN each, D3 two angle outputs, D4 the SPRING knob counts for all 3 turns, D5 "Arm Bearing 3-Axis", D6 normal + M).
+# The Bearing's base, taller: its lower row (y -0.1875) keeps everything the Bearing has at the same places (4 inputs underneath, 4
+# pass-through on -Z, the +Z panel, SPEED + SPRING on +X, side input + its switch on -X); the upper row (y -0.0625) holds the stem's own:
+# -X the forward/back input (z +) and its angle output (z -), -Z the sideways input (x -) and its output (x +), +X the FORWARD (z +) and
+# BACK (z -) knobs, +Z the RIGHT (x +) and LEFT (x -) knobs. On top a cup with the ball; the stem rises from the ball (two extras at the
+# pivot, the last two, turned by the plugin about X and Z).
+ARM3_BASE_TOP = 0.0
+ARM3_PIVOT_Y = 0.0
+ARM3_ROW2 = -0.0625
+ARM3_BALL_R = 0.072
+def arm3_bearing(ports=None):
+    c, p = Mesh(), Mesh()
+    h, s = 0.25, 1.0
+    base_ports = [q for q in (ports or []) if q[0][1] < -0.1]
+    arm_ports = [q for q in (ports or []) if q[0][1] > -0.1]
+    allp = base_ports + arm_ports
+    rec_y = ports_on_face(c, base_ports, 1, -1, -h)
+    rec_zn = ports_on_face(c, allp, 2, -1, -h)
+    rec_zp = ports_on_face(c, allp, 2, 1, h)
+    rec_xn = ports_on_face(c, allp, 0, -1, -h)
+    sy_ = BEARING_SPEED_Y[s]; y2 = ARM3_ROW2
+    side_px = [centered_recess(sy_, 0, 0.09, 0.32, 0.006, PAINT, DARK, [centered_recess(sy_, z, 0.05, 0.02, 0.012, BLACK, DARK) for z in (-0.135, 0.135)]),
+               centered_recess(y2, 0, 0.075, 0.2, 0.006, PAINT, DARK)]
+    side_mx = rec_xn + [centered_recess(-0.16, BEARING_SPRING_Z, 0.09, 0.09, 0.006, PAINT, DARK)]
+    p.chamfered_box(-h, h, -h, ARM3_BASE_TOP, -h, h, PAINT, top=0.01, base=0.006, vert=0.015,
+                      recesses={"-y": rec_y, "+x": side_px, "-x": side_mx,
+                                "+z": rec_zp + [centered_recess(BEARING_PANEL_S[s][0], -0.16, BEARING_PANEL_S[s][1], 0.09, 0.006, PAINT, DARK),
+                                                centered_recess(0, y2, 0.2, 0.075, 0.006, PAINT, DARK)],
+                                "-z": rec_zn})
+    # the cup (still, on the base) and the coil around it
+    c.lathe([(0.105, ARM3_BASE_TOP - 0.001), (0.13, ARM3_BASE_TOP + 0.004), (0.12, ARM3_BASE_TOP + 0.028), (0.085, ARM3_BASE_TOP + 0.038)], 1, (0, 0, 0), DARK, n=24)
+    c.ring(1, (0, ARM3_BASE_TOP + 0.002, 0), 0.13, 0.17, 0.004, MEDIUM, n=24, chamfer=0.001)
+    for i in range(8):
+        a = math.pi / 8 + i * math.pi / 4
+        screw_hole(c, (0.15 * math.cos(a), ARM3_BASE_TOP + 0.0045, 0.15 * math.sin(a)), 1, 1, 0.008)
+    extras_ = []
+    lx, ly = BEARING_LED_S[s]
+    zf = h - 0.006
+    c.ring(2, (lx, ly, zf + 0.002), 0.012, 0.02, 0.004, BLACK, n=8, rot0=math.pi / 8)
+    c.cylinder(2, (lx, ly, zf + 0.0005), 0.012, 0.001, BLACK, n=8, rot0=math.pi / 8)
+    led = Mesh(); led.cylinder(2, (0, 0, 0), 0.011, 0.016, LIGHT_COL, n=8, rot0=math.pi / 8, chamfer=0.003)
+    extras_.append(("LedA", led, (lx, ly, zf - 0.02), (1, 1, 1)))
+    kx, ky = BEARING_KNOB_S[s]
+    extras_.append(knob_panel(c, (kx, ky, h - 0.006), 1))
+    sx_, sy2 = BEARING_SWITCH_S[s]
+    extras_.append(switch_panel(c, (sx_, sy2, h - 0.006), 1, 1.0))
+    extras_.append(knob_panel(c, (BEARING_KNOB_MIN[0], BEARING_KNOB_MIN[1], h - 0.006), 1, sfx="KnobMin"))
+    extras_.append(knob_side(c, (h - 0.006, BEARING_SPEED_Y[s], BEARING_SPEED_Z), 1, sfx="KnobSpeed"))
+    side_in = [q for q in base_ports if q[1] == 1]
+    if side_in:
+        extras_.append(switch_side(c, (-(h - 0.006), BEARING_INSW[s][0], BEARING_SPRING_Z), -1, 1.0))
+        lid = Mesh(); port_lid(lid, 0, -1)
+        extras_.append(("LidSide", lid, (-h, side_in[0][0][1], side_in[0][0][2]), (1, 1, 1)))
+        down = Mesh()
+        for q in base_ports:
+            if q[1] == 3: port_lid(down, 1, -1, (q[0][0], 0.0, q[0][2]))
+        extras_.append(("LidDown", down, (0.0, -h + LID_HIDE, 0.0), (1, 1, 1)))
+    extras_.append(knob_side(c, (h - 0.006, -0.16, BEARING_INSW[s][1]), 1, sfx="KnobSpring"))
+    coil = Mesh(); R, rw, turns, Lc = 0.1425, 0.0025, 2.0, 0.026
+    n = int(turns * 24); pts = []
+    for k in range(n + 1):
+        t = k / n; a = 2 * math.pi * turns * t
+        pts.append((R * math.cos(a), -Lc / 2 + rw + (Lc - 2 * rw) * t, R * math.sin(a)))
+    coil.tube(pts, rw, SPRING, n=6, elbows=False)
+    extras_.append(("Coil", coil, (0.0, ARM3_COIL_Y, 0.0), (1, 1, 1)))
+    # the stem's four knobs (upper row): +X forward/back, +Z right/left
+    extras_.append(knob_side(c, (h - 0.006, y2, 0.0625), 1, sfx="KnobArmMax"))
+    extras_.append(knob_side(c, (h - 0.006, y2, -0.0625), 1, sfx="KnobArmMin"))
+    extras_.append(knob_panel(c, (0.0625, y2, h - 0.006), 1, sfx="KnobArm2Max"))
+    extras_.append(knob_panel(c, (-0.0625, y2, h - 0.006), 1, sfx="KnobArm2Min"))
+    # the stem with the ball, in the pivot's own space (y up along the stem): ALWAYS the last two extras
+    L = 0.25 - ARM3_PIVOT_Y
+    am = Mesh()
+    am.sphere((0, 0, 0), ARM3_BALL_R, MEDIUM, n=16, m=10)
+    am.cylinder(1, (0, (ARM3_BALL_R - 0.01 + L - 0.07) / 2, 0), 0.045, L - 0.07 - ARM3_BALL_R + 0.01, BODY, n=16, chamfer=0.004)   # post
+    am.ring(1, (0, ARM3_BALL_R + 0.02, 0), 0.045, 0.053, 0.012, MEDIUM, n=16, chamfer=0.002)
+    am.cylinder(1, (0, L - 0.015, 0), ARM_HEAD_R, 0.03, MEDIUM, n=16, rot0=math.pi / 16, chamfer=0.008)       # cap: its top is the head's face
+    for i in range(6):
+        a = math.pi / 6 + i * math.pi / 3
+        screw_hole(am, (0.07 * math.cos(a), L, 0.07 * math.sin(a)), 1, 1, 0.011)
+    am.cylinder(1, (0, L + 0.0003, 0), 0.036, 0.0006, BODY, n=8, rot0=math.pi / 8)
+    ap = Mesh()
+    ap.lathe([(0.05, L - 0.085), (ARM_HEAD_R + 0.006, L - 0.055), (ARM_HEAD_R + 0.006, L - 0.03), (ARM_HEAD_R - 0.008, L - 0.028)], 1, (0, 0, 0), PAINT, n=16, rot0=math.pi / 16)
+    am2, ap2 = Mesh(), Mesh(); am2.merge(am, (0, -ARM_VIS_Y, 0)); ap2.merge(ap, (0, -ARM_VIS_Y, 0))
+    extras_.append(("Arm", am2, (0.0, ARM3_PIVOT_Y + ARM_VIS_Y, 0.0), (1, 1, 1)))
+    extras_.append(("ArmPaint", ap2, (0.0, ARM3_PIVOT_Y + ARM_VIS_Y, 0.0), (1, 1, 1)))
+    return c, p, extras_
+ARM3_COIL_Y = 0.017   # 0.38.20: the 3-Axis coil, around the cup (the plugin's BearingCoil looks for it at this height too)
 
 def spin_arrows(c, r, y, n=3, arc=50, wid=0.009, color=LIGHT):
     """0.12.14 (Andre: "make the servo/bearing thing visual"): discreet little arrows on the side of the top disc, in the direction
@@ -1591,7 +1711,42 @@ def rubber_ramp_hull(b):
     m.quad_(A0, A1, B1, B0, (120, 120, 120, 0), center=ctr); m.quad_(A0, C0, C1, A1, (120, 120, 120, 0), center=ctr); m.quad_(B0, B1, C1, C0, (120, 120, 120, 0), center=ctr)
     m.tri(A0, B0, C0, (120, 120, 120, 0), center=ctr); m.tri(A1, B1, C1, (120, 120, 120, 0), center=ctr)
     return m
-HULL_OVERRIDE = {name: rubber_ramp_hull(b) for name, b, ramp, _ in RUBBER if ramp}   # gen_meshes: these blocks' one collider hull
+HULL_OVERRIDE = {name: rubber_ramp_hull(b) for name, b, ramp, _ in RUBBER if ramp}
+
+
+# ------------------------------------------------------------------ 0.38.21 Rail Wheel (Andre: "a 50 cm wheel ... a gate with a track and the
+# little wheel inside"; his answers: a rail wheel with two flanges, like the other wheels (passive, on a Bearing), no track block). 0.5 m
+# cube, axis Y like every wheel: tread r 0.20 between two flanges r 0.25 (0.045 thick), so a rail up to 0.375 wide (3 MicroFrame cells) runs
+# between them with ~1 cm each side. Glue only on the inner face (-Y). Colliders: the three cylinders (the wheel rolls on the tread, the
+# flanges keep it on the rail).
+# 0.38.22 (Andre, with a picture: "make the wheel a bit shorter and the flange bigger, I think it will derail too easily"): the wheel is
+# 0.375 long (was 0.5), the tread r 0.16 (flanges 9 cm deep, were 5), 0.29 between the flanges (a 2-cell 0.25 rail + 2 cm a side). The
+# block stays 0.5 on the axle: a 2-cell rail is centred on a cell LINE, so the wheel is centred in the block (on the line between its 2nd
+# and 3rd cells) and a 6 cm axle stub takes it to the glue face (-Y).
+RAIL_TREAD_R, RAIL_FLANGE_R, RAIL_FLANGE_T, RAIL_H = 0.16, 0.25, 0.0425, 0.1875
+def rail_wheel():
+    c, p = Mesh(), Mesh()
+    h = RAIL_H; yf = h - RAIL_FLANGE_T
+    c.ring(1, (0, 0, 0), 0.125, RAIL_TREAD_R, 2 * yf, LIGHT, n=32, chamfer=0.003)                                  # tread
+    for s in (-1, 1): c.ring(1, (0, s * (yf + RAIL_FLANGE_T / 2), 0), 0.125, RAIL_FLANGE_R, RAIL_FLANGE_T, MEDIUM, n=32, chamfer=0.008)   # flanges
+    p.cylinder(1, (0, 0, 0), 0.13, 0.05, PAINT, n=24, chamfer=0.004)                                             # web (paintable)
+    for i in range(6):
+        a = math.pi / 6 + i * math.pi / 3
+        for s in (-1, 1): c.cylinder(1, (0.09 * math.cos(a), s * 0.0255, 0.09 * math.sin(a)), 0.022, 0.002, BLACK, n=12)   # lightening holes
+    c.cylinder(1, (0, 0, 0), 0.05, 2 * h - 0.002, DARK, n=16, chamfer=0.004)                                      # hub
+    c.cylinder(1, (0, -(0.25 + h) / 2, 0), 0.085, 0.25 - h, DARK, n=16, chamfer=0.004)                              # axle stub to the glue face
+    c.ring(1, (0, -0.25 + 0.006, 0), 0.085, 0.12, 0.012, MEDIUM, n=16, chamfer=0.002)                               # mounting flange
+    for i in range(4):
+        a = math.pi / 4 + i * math.pi / 2
+        screw_hole(c, (0.03 * math.cos(a), h, 0.03 * math.sin(a)), 1, 1, 0.007)
+    return c, p
+def _rail_hull():
+    hs = []
+    h = RAIL_H; yf = h - RAIL_FLANGE_T
+    for (r, y0, y1) in ((0.12, -0.25, -h), (RAIL_FLANGE_R, -h, -yf), (RAIL_TREAD_R, -yf, yf), (RAIL_FLANGE_R, yf, h)):
+        m = Mesh(); m.cylinder(1, (0, (y0 + y1) / 2, 0), r, y1 - y0, (120, 120, 120, 0), n=24); hs.append(m)
+    return hs
+HULL_OVERRIDE["SC_WheelRail"] = _rail_hull()   # a list: one collider per cylinder   # gen_meshes: these blocks' one collider hull
 # 0.38.6 (Andre, a photo of a coin-pattern rubber mat: "use this reference on every side"): round studs in a grid on EVERY face, two per
 # 0.125 cell each way (the grid starts at the face's corner, so it carries on from one tile to the next), RUBBER_COIN_H proud of the face;
 # the face sits that much inside the box, so nothing leaves the cell. The stud tops a touch lighter and their walls darker than the rubber,
@@ -2390,9 +2545,10 @@ def models(ports_per_block):
     r["SC_Piston"] = piston(3, P("SC_Piston"), guide=True); r["SC_MiniPiston"] = piston(2, P("SC_MiniPiston"), s=0.5, guide=True)   # 0.20.0: single piston (up to 8 m) + mini (up to 4 m)
     r["SC_SlipRing"] = slip_ring(P("SC_SlipRing"), 0.5); r["SC_MiniSlipRing"] = slip_ring(P("SC_MiniSlipRing"), 0.25)   # 0.22.4: 4x1x4 / 2x1x2 plates
     r["SC_PistonEnd"] = piston_end(0.5); r["SC_MiniPistonEnd"] = piston_end(0.25)   # 0.22.4: Piston End as a plate (the cube SC_PistaoPonta stays for old BPs)
-    r["SC_Bearing"] = bearing(P("SC_Bearing")); r["SC_GyroBearing"] = bearing(P("SC_GyroBearing"), spin=True)   # 0.19.14
+    r["SC_Bearing"] = bearing(P("SC_Bearing"), spring=True); r["SC_GyroBearing"] = bearing(P("SC_GyroBearing"), spin=True, spring=True)   # 0.19.14
     r["SC_MiniBearing"] = bearing(P("SC_MiniBearing"), s=0.5); r["SC_MiniGyroBearing"] = bearing(P("SC_MiniGyroBearing"), spin=True, s=0.5)   # 0.20.0
-    r["SC_BearingRing"] = bearing(P("SC_BearingRing"), ring=True)   # 0.31.36: Bearing with Slip Ring (the ring plate is two extras; the plugin turns them)
+    r["SC_BearingRing"] = bearing(P("SC_BearingRing"), ring=True, spring=True)   # 0.31.36: Bearing with Slip Ring (the ring plate is two extras; the plugin turns them)
+    r["SC_BearingArm3"] = arm3_bearing(P("SC_BearingArm3"))   # 0.38.20: Arm Bearing 3-Axis (ball; the stem is two extras turned about X and Z)
     r["SC_BearingArm"] = arm_bearing(P("SC_BearingArm"))   # 0.36.0: Arm Bearing (the arm is two extras; ArmBearing.cs turns them)
     for sfx, (be, bc) in MOTORS.items():
         r["SC_Motor" + sfx] = motor(be, False, P("SC_Motor" + sfx)); r["SC_MotorFuel" + sfx] = motor(bc, True, P("SC_MotorFuel" + sfx))
@@ -2409,6 +2565,7 @@ def models(ports_per_block):
     r["SC_SingleCellBattery"] = cell(P("SC_SingleCellBattery")); r["SC_MiniElectricThruster"] = mini_thruster(); r["SC_LongRangeTransmitter"] = radio_()   # 0.18.0
     r["SC_SolarPanelMini"] = mini_solar([((SOLAR_PORT_X, 0.0, -0.1875), 5, 2), ((SOLAR_PORT_X, 0.0, 0.1875), 4, 2)])   # 0.19.0; 0.22.5: a model of our own
     for name, (d, off) in WHEELS.items(): r[name] = wheel(d, off)
+    r["SC_WheelRail"] = rail_wheel()   # 0.38.21
     for name, s, w in SEALS: r[name] = rubber_seal(s, w)   # 0.31.28
     for name, b, ramp, _ in RUBBER: r[name] = rubber_tile(b, ramp)   # 0.37.0
     r["SC_CircuitChip"] = circuit_chip(P("SC_CircuitChip"))   # 0.38.0

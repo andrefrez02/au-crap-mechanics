@@ -29,7 +29,7 @@ namespace CrapMechanics
     /// mod's blocks...) do not run: "only logic and maths" (Andre). Removed before the game takes the ship back to the garage
     /// (SpaceshipSystem.DestroySpaceship rebuilds every SCPrefab entity from a record a loose block does not have), hidden while it saves or
     /// loads a time rewind timepoint.</summary>
-    internal static class Chip
+    internal static partial class Chip
     {
         public static bool On = true; public static Key MakeKey = Key.K;
         const string ChipPrefab = "SC_CircuitChip";
@@ -90,6 +90,7 @@ namespace CrapMechanics
         static float tGarage, tFlight; static int lastCountG = -1, flightScans;
         public static void Step(EntityManager em, float dt)
         {
+            try { if (!Signal.Launched && Prepare(em)) BpIdsStep(em, dt); } catch (Exception ex) { ModLog.Warn("blueprint ids: " + ex.Message); bpPending = null; }   // 0.38.18
             if (!On || !Prepare(em)) return;
             try
             {
