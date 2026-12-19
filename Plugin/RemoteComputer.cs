@@ -81,19 +81,19 @@ namespace CrapMechanics
         }
         /// <summary>Delivery 2: `taken` = the phone is in the player's hotbar (Hotbar.cs); the dock's phone is hidden by writing CRPLayerID = 31 on
         /// the toggle entity (renderer, toggle and click box are one entity: the click box stays, so the empty dock can still be aimed at).</summary>
-        internal sealed class Dock { public Entity block, toggle, hiddenOn; public float tFind = 9f; public int hintState = -1; public bool taken, inFlight; public int savedLayer; }
+        internal sealed class Dock { public Entity block, toggle, hiddenOn; public float tFind = 9f; public int hintState = -1; public bool taken, inFlight, rack; public int savedLayer; }
 
         static readonly Dictionary<long, Comp> comps = new Dictionary<long, Comp>();
         static readonly Dictionary<long, Dock> docks = new Dictionary<long, Dock>();
         static TypeIndex tiData, tiToggle, tiText, tiMem, tiLayer, tiTag; static bool ok, failed, layerOk, tagOk;
         /// <summary>This machine runs the computers (solo or host). Written on the main thread every frame, read in the tick.</summary>
         public static bool Host;
-        static ulong dockHash, compHash, compHashM;
+        static ulong dockHash, compHash, compHashM, rackHash;
 
         public static bool Has(long k) => comps.ContainsKey(k) || docks.ContainsKey(k);
-        public static void Track(Entity e, bool dock, bool garage = false)
+        public static void Track(Entity e, bool dock, bool garage = false, bool rack = false)
         {
-            if (dock) { docks[Ecs.K(e)] = new Dock { block = e }; if (!garage) ModLog.Info("SC_PhoneDock found: block " + e.Index + ":" + e.Version); }
+            if (dock) { docks[Ecs.K(e)] = new Dock { block = e, rack = rack }; if (!garage) ModLog.Info((rack ? "SC_WrenchRack" : "SC_PhoneDock") + " found: block " + e.Index + ":" + e.Version); }
             else { comps[Ecs.K(e)] = new Comp { block = e }; if (!garage) ModLog.Info("SC_RemoteComputer found: block " + e.Index + ":" + e.Version); }
         }
         public static void Forget() { comps.Clear(); docks.Clear(); rxSaved.Clear(); prefixValid = false; inTx.Clear(); anyInputCh = false; lastTickSeen = -1; }
@@ -112,7 +112,7 @@ namespace CrapMechanics
                 // 0.31.35: the game's "resolve this port's direction again" tag (Signal.cs uses the same one)
                 try { tiTag = TypeManager.GetTypeIndex(Il2CppType.Of<SpaceshipElectricPortUpdateRuntimeEndEntity>()); tagOk = tiTag.Value != 0; } catch (Exception) { tagOk = false; }
                 if (!tagOk) ModLog.Warn("remote computer: the game's port tag (SpaceshipElectricPortUpdateRuntimeEndEntity) was not found — a Wireless Transmitter cabled to a row gets its direction written by the mod instead of resolved by the game");
-                dockHash = Ecs.HashPrefab("SC_PhoneDock"); compHash = Ecs.HashPrefab("SC_RemoteComputer"); compHashM = Ecs.HashPrefab("SC_RemoteComputer M");
+                dockHash = Ecs.HashPrefab("SC_PhoneDock"); rackHash = Ecs.HashPrefab("SC_WrenchRack"); compHash = Ecs.HashPrefab("SC_RemoteComputer"); compHashM = Ecs.HashPrefab("SC_RemoteComputer M");
                 if (compHashM == compHash) compHashM = 0;
                 Knobs.Ready(); Led.Ready();
                 ok = true; return true;
@@ -165,7 +165,7 @@ namespace CrapMechanics
                 {
                     if (Prepare() && JointSystem.HashesOk)
                         foreach (var (e, h) in Garage.Set(em).mod)
-                            if ((h == compHash || h == compHashM || h == dockHash) && h != 0 && !Has(Ecs.K(e)) && Ecs.Alive(em, e)) Track(e, h == dockHash, true);   // 0.31.36: + the mirrored computer
+                            if ((h == compHash || h == compHashM || h == dockHash || h == rackHash) && h != 0 && !Has(Ecs.K(e)) && Ecs.Alive(em, e)) Track(e, h == dockHash || h == rackHash, true, h == rackHash);   // 0.31.36: + the mirrored computer
                 }
                 catch (Exception ex) { if (previewWarn++ < 3) ModLog.Warn("remote computer: garage scan: " + ex.Message); }
             }
@@ -826,7 +826,10 @@ namespace CrapMechanics
             if (want != d.hintState)
             {
                 d.hintState = want;
-                Knobs.Hint(em, d.toggle, want == 0 ? Text("SC_PhoneDock_Hint", "Phone: tap E to open")
+                if (d.rack) Knobs.Hint(em, d.toggle, want == 0 ? Text("SC_WrenchRack_Hint", "Wrench rack: take the Wrench in flight (E)")
+                                        : want == 1 ? Text("SC_WrenchRack_HintTake", "Wrench: tap E to take")
+                                        : Text("SC_WrenchRack_HintEmpty", "Wrench rack: tap E to put the Wrench back"));
+                else Knobs.Hint(em, d.toggle, want == 0 ? Text("SC_PhoneDock_Hint", "Phone: tap E to open")
                                         : want == 1 ? Text("SC_PhoneDock_HintTake", "Phone: tap E to open, hold E to take")
                                         : Text("SC_PhoneDock_HintEmpty", "Phone dock: tap E to put the phone back"));
             }
@@ -853,6 +856,8 @@ namespace CrapMechanics
         /// <summary>Delivery 2: does this dock show its phone? (false = taken, or not a tracked dock)</summary>
         public static bool DockHasPhone(Entity block) { var d = DockOf(block); return d != null && !d.taken; }
         public static bool DockTracked(Entity block) => DockOf(block) != null;
+        /// <summary>0.39.0: a Wrench Rack (the dock of the Wrench) rather than a Phone Dock.</summary>
+        public static bool IsRack(Entity block) { var d = DockOf(block); return d != null && d.rack; }
         /// <summary>Delivery 2: the dock's phone goes to the hotbar: hidden on the dock. false = not a tracked dock or already taken.</summary>
         public static bool TakeFromDock(EntityManager em, Entity block)
         {
@@ -899,7 +904,8 @@ namespace CrapMechanics
             if (!Prepare() || Ecs.IsNull(target) || !Ecs.Alive(em, target)) return false;
             foreach (var d in docks.Values) if (d.toggle.Index == target.Index && d.toggle.Version == target.Version && Ecs.Alive(em, d.block)) { dock = d.block; return true; }
             var b = BeaconIcon.BlockOfActionable(em, target);
-            if (Ecs.IsNull(b) || !Ecs.Alive(em, b) || dockHash == 0 || Ecs.Prefab(em, b) != dockHash) return false;
+            if (Ecs.IsNull(b) || !Ecs.Alive(em, b) || dockHash == 0) return false;
+            ulong hb = Ecs.Prefab(em, b); if (hb != dockHash && (rackHash == 0 || hb != rackHash)) return false;
             dock = b; return true;
         }
 

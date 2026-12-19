@@ -9,7 +9,7 @@ namespace CrapMechanics
     /// Hidden the way the game hides a block (CRPLayerID 31); shown with the layer of the block's other renderers.</summary>
     internal static class BearingCoil
     {
-        const float CoilY = -0.045f, ArmCoilY = -0.09f, Arm3CoilY = 0.017f; const int Hidden = 31;   // 0.38.19: + the Arm Bearing's (models_v2.ARM_COIL_Y)
+        const float CoilY = -0.045f, ArmCoilY = -0.09f, Arm3CoilY = -0.063f; const int Hidden = 31;   // 0.38.19: + the Arm Bearing's (models_v2.ARM_COIL_Y)
         static TypeIndex tiLayer; static bool ok, failed;
         static readonly Dictionary<long, Entity> coils = new Dictionary<long, Entity>();
         public static unsafe void Show(EntityManager em, Entity block, bool on)
@@ -25,7 +25,7 @@ namespace CrapMechanics
                     {
                         if (!Ecs.HasC(em, f, Ecs.tiLT) || !Ecs.HasC(em, f, tiLayer)) continue;
                         var p = Ecs.LT(em, f).Position;
-                        if (Math.Abs(p.x) < 1e-3f && Math.Abs(p.z) < 1e-3f && (Math.Abs(p.y - CoilY) < 1e-3f || Math.Abs(p.y - ArmCoilY) < 1e-3f || Math.Abs(p.y - Arm3CoilY) < 1e-3f)) { coil = f; break; }
+                        if (Math.Abs(p.x) < 1e-3f && Math.Abs(p.z) < 1e-3f && (Math.Abs(p.y - CoilY) < 1e-3f || Math.Abs(p.y - ArmCoilY) < 1e-3f || Math.Abs(p.y - Arm3CoilY) < 1e-3f || Math.Abs(p.y - 0.017f) < 1e-3f)) { coil = f; break; }
                     }
                     if (coils.Count > 4000) coils.Clear();
                     coils[kb] = coil;

@@ -36,6 +36,8 @@ namespace CrapMechanics
         static readonly quaternion FlipY = new quaternion { value = new float4 { x = 0f, y = 1f, z = 0f, w = 0f } };   // half a turn about the port's own Y: +Z -> -Z
 
         public static void Forget() { sts.Clear(); pending.Clear(); }
+        /// <summary>0.42.1 (diagnostics): 1 = the side input, 0 = the bottom inputs, -1 = not applied / no side input.</summary>
+        public static int SideState(Entity block) => sts.TryGetValue(Ecs.K(block), out var s) && !Ecs.IsNull(s.sidePort) ? s.applied : -1;
 
         /// <summary>Should the servo skip this input port? True for the side input while the switch is on the bottom inputs, and for a bottom
         /// input while it is on the side one. False for a bearing without the side input (older bundle) or not looked at yet.</summary>

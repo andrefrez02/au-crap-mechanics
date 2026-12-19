@@ -30,6 +30,7 @@ namespace CrapMechanics
         public static ConfigEntry<string> ChipKeyCfg;   // 0.38.0
         public static ConfigEntry<float> ChipScaleMinCfg, ChipScaleMaxCfg;   // 0.38.6
         public static ConfigEntry<bool> ChipMiniCablesCfg;   // 0.38.11
+        public static ConfigEntry<int> ChipMiniMaxCfg;   // 0.42.3
         public static ConfigEntry<bool> SealWatchCfg, FrameSeamCfg;   // 0.31.28 seal 2
         public static ConfigEntry<bool> DebugToolsCfg; public static ConfigEntry<float> SealSolidCfg;   // 0.31.30
         public static ConfigEntry<bool> SoundSealCfg, SoundWatchCfg;   // 0.31.30 sound (SoundSeal.cs)
@@ -43,7 +44,8 @@ namespace CrapMechanics
         public static ConfigEntry<bool> ThrustBalanceCfg; // 0.31.9
         public static ConfigEntry<float> RemotePower, RemoteRange; public static ConfigEntry<int> RemoteWindow;   // remote control (delivery 1)
         public static ConfigEntry<float> RemoteLongPress; public static ConfigEntry<bool> RemoteHand3D;   // remote control (delivery 2)
-        public static ConfigEntry<float> RemoteHandLow; public static ConfigEntry<bool> RemoteGameBar;   // remote control (round 0.31.35)
+        public static ConfigEntry<float> RemoteHandLow; public static ConfigEntry<bool> RemoteGameBar;
+        public static ConfigEntry<float> WrBg, WrText, WrTextSize, WrSize, WrX, WrY, WrSumBg, WrSumSize, WrSumX, WrSumY, WrReach; public static ConfigEntry<bool> WrSum;   // 0.39.2 [Wrench]   // remote control (round 0.31.35)
         public static ConfigEntry<bool> PerfCacheCfg, PerfCompareCfg, PerfSplitWaitsCfg, SystemTimingCfg, SoundCompareCfg, SoundSettleCfg;   // 0.31.35 performance (Perf.cs, Ecs.cs, SoundSeal.cs)
         public static ConfigEntry<float> SoundBurstCfg;   // 0.31.39
         public static ConfigEntry<bool> MpOwnerOnly, MpFakeClient, MpBreakClient, MpRingClient, MpNetLog, MpLoopback;   // 0.24.0-mp; 0.28.0: + net_log, test_loopback
@@ -51,6 +53,7 @@ namespace CrapMechanics
         public static ConfigEntry<bool> DetailedLog, IsActive, ServoInvert; public static ConfigEntry<float> ServoSpeed, ServoTipSpeed;   // 0.26.14
         public static ConfigEntry<bool> Stiffness; public static ConfigEntry<bool> ZeroGravLaunch; public static ConfigEntry<bool> IterationsAlways;   // 0.26.12
         public static ConfigEntry<bool> IterationsMovingCfg;   // 0.33.1
+        public static ConfigEntry<float> IterationsBackCfg; public static ConfigEntry<int> MaxTicksCfg;   // 0.42.3
         public static ConfigEntry<int> SolverIterations, IconBeacon, IconSlot; public static ConfigEntry<float> StartTime, StartPause, NoCollision, PistonRails, PistonRailsPerMeter, RecouplerAngle; public static ConfigEntry<float> RecouplerSlack, BeaconHide, RecouplerPull, BeaconConsumption; public static ConfigEntry<bool> RecouplerMerge, BeaconOwn, BeaconFar;
         public static ConfigEntry<float> BaseReinforce, FuelConsumption, FuelPower, BrakeFactor, ForceReserve;
         public static ConfigEntry<bool> AutoSizeCfg;   // 0.35.0
@@ -178,6 +181,8 @@ namespace CrapMechanics
             ZeroGravLaunch = C.Bind("Physics", "zero_gravity_on_launch", true, "At launch, hold the world's gravity at zero for a fraction of a second while the game finishes splitting the ship into parts. Nothing falls during that window, so pistons/bearings/turret are born in the pose you built instead of catching pieces mid-fall. Restored right after, with no catch-up jolt (the clock never stops). Only right after leaving the garage");
             Stiffness = C.Bind("Physics", "rigid_joints", true, "Pistons and servo bearings hold the position you asked for EXACTLY, like a weld whose length the mod sets, instead of pushing toward it with a force limit. No sagging under load, no wobble, doors close flush, and a chain of them stays square. A piston that is blocked simply stops instead of fighting (it never pushes more than 8 cm past where the rod really is). Off = the old behaviour, a position motor with max_impulse, rails and solver tuning");
             SolverIterations = CfgMigration.Of(C, C.Bind("Physics", "solver_iterations", 20, "Physics solver iterations while a piston/bearing is active (the game uses 8; more = less wobbly chains of parts — a single joint does not get stiffer — and costs CPU; 0 = unchanged)"), "Fisica", "iteracoes_solver");
+            IterationsBackCfg = C.Bind("Physics", "solver_iterations_back", 6f, "Seconds after the last joint that needed the raised solver iterations (a moving servo or piston, a bearing on a motor, a spring) before the game's own number goes back in — the raise costs CPU in every physics tick of the whole world. It is raised again as soon as a joint needs it. 0 = never lowered (as up to 0.42.2). With solver_iterations_rigid on nothing is ever lowered while a joint of the mod exists");
+            MaxTicksCfg = C.Bind("Physics", "max_ticks_per_frame", 0, "On a big ship a slow frame makes the game run several physics ticks in the next one to keep up with the clock (up to 10), which makes that one slower still. This caps how many it may run per frame: the picture gets smoother and the game runs in slow motion while the cap is hit (with 3, a frame that would need 6 ticks runs at half speed). Alone or as the host with nobody else only. 0 = the game's own (10)");
             IterationsMovingCfg = C.Bind("Physics", "solver_iterations_moving", true, "Raise the solver iterations (solver_iterations) while a rigid servo bearing or piston is MOVING. A chain of joints that turn together (a mech's leg: hip, knee, ankle) is several bodies held by welds while it moves, and with the game's 8 iterations the welds open under the weight. Standing still the chain is welded into one body and needs nothing. Once raised it stays until the game restarts (like solver_iterations_rigid)");   // 0.33.1
             AutoSizeCfg = C.Bind("Physics", "auto_size", true, "The mod sizes its own forces for the ship, so a small ship and a giant one both work without touching the numbers. Only for the settings still at their default (a value you set for that ship always wins), and never under the default: [Physics] base_reinforcement (x the vehicle's mass over 2 t, and x2 whenever a joint holding a bearing or piston to its base gets past half of breaking), [Reaction Wheel] torque and capacity (enough to turn the part it is glued to at 1 rad/s2), [Stabilizer] torque (x the vehicle's mass over 7 t, and x1.5 when a second at full torque did not stop the lean) and, with rigid_joints off, [Bearing] servo_impulse and [Piston] max_impulse (the weight they carry, three times over). The Reaction Wheel and the Stabilizer ask for more power as they grow (x the square root of the factor, never past 90% of the limit of the cable on their power port). The motors are not touched: their sizes are their strength. What a block learns in flight is kept for the next launches (config/CrapMechanics/autosize.txt). Off = exactly the numbers in the settings");   // 0.35.0
             IterationsAlways = C.Bind("Physics", "solver_iterations_rigid", false, "Also raise the solver iterations (solver_iterations) while only welds, locked or free bearings are active. Stiffer joint chains (a car axle hanging on a steering bearing and mini pistons), but the whole world's physics costs more CPU. Once raised it stays until the game restarts");   // 0.26.12
@@ -291,6 +296,19 @@ namespace CrapMechanics
             RemoteHand3D = C.Bind("Remote Computer", "hand_3d", true, "The phone in your hand (selected in the hotbar, in flight) is drawn in 3D in front of the camera with the dock phone's own model. Off = a flat phone drawn by the mod in the lower right corner instead");
             RemoteWindow = C.Bind("Remote Computer", "wireless_send_ticks", 3, new ConfigDescription("A row set to 'cable + channel' sends on its wireless channel only this many game ticks after each command (a held button: every tick while held, then this many ticks of the off value) and then stands by. A game Wireless Transmitter that receives keeps the last value it got, so the channel stays free: two computers on the same channels only clash if both send in the same ticks", new AcceptableValueRange<int>(1, 50)));
             RemoteHandLow = C.Bind("Remote Computer", "hand_low", -0.88f, new ConfigDescription("How low the phone rests in your hand: the screen height of its centre, where -1 is the bottom edge of the view and 0 the middle. -0.88 hides about a third of the phone below the edge (so the missing hand is not noticed); -0.62 shows the whole phone; -0.95 hides almost half. The focused phone (right click) is not affected", new AcceptableValueRange<float>(-1.2f, -0.3f)));
+            // ---- [Wrench] (0.39.2) ----
+            WrBg = C.Bind("Wrench", "panel_background_opacity", 0.94f, new ConfigDescription("How solid the background of the Wrench's settings panel is (0 = see-through, 1 = solid)", new AcceptableValueRange<float>(0.2f, 1f)));
+            WrText = C.Bind("Wrench", "text_opacity", 1f, new ConfigDescription("How solid the texts of the panel and of the summary are", new AcceptableValueRange<float>(0.3f, 1f)));
+            WrTextSize = C.Bind("Wrench", "text_size", 1f, new ConfigDescription("Text size of the panel and of the summary (1 = normal)", new AcceptableValueRange<float>(0.6f, 1.8f)));
+            WrSize = C.Bind("Wrench", "panel_size", 1f, new ConfigDescription("Size of the settings panel (1 = 30 % of the screen's width, 78 % of its height)", new AcceptableValueRange<float>(0.6f, 1.6f)));
+            WrX = C.Bind("Wrench", "panel_x", 1f, new ConfigDescription("Where the panel opens across the screen: 0 = left edge, 0.5 = middle, 1 = right edge", new AcceptableValueRange<float>(0f, 1f)));
+            WrY = C.Bind("Wrench", "panel_y", 0.5f, new ConfigDescription("Where the panel opens up and down: 0 = top, 0.5 = middle, 1 = bottom", new AcceptableValueRange<float>(0f, 1f)));
+            WrSum = C.Bind("Wrench", "summary", true, "With the Wrench in the hand, the block you aim at shows its knobs and switches in a small box (right click opens the panel)");
+            WrSumBg = C.Bind("Wrench", "summary_background_opacity", 0.72f, new ConfigDescription("How solid the summary box's background is", new AcceptableValueRange<float>(0f, 1f)));
+            WrSumSize = C.Bind("Wrench", "summary_size", 1f, new ConfigDescription("Size of the summary box (1 = normal)", new AcceptableValueRange<float>(0.6f, 1.8f)));
+            WrSumX = C.Bind("Wrench", "summary_x", 1f, new ConfigDescription("Where the summary box sits across the screen: 0 = left, 1 = right", new AcceptableValueRange<float>(0f, 1f)));
+            WrSumY = C.Bind("Wrench", "summary_y", 0f, new ConfigDescription("Where the summary box sits up and down: 0 = top, 1 = bottom", new AcceptableValueRange<float>(0f, 1f)));
+            WrReach = C.Bind("Wrench", "reach_m", 5f, new ConfigDescription("How far (metres) the Wrench reaches a block", new AcceptableValueRange<float>(2f, 15f)));
             RemoteGameBar = C.Bind("Remote Computer", "hotbar_game_look", true, "The in-flight hotbar (shown while you carry something) is a copy of the game's own garage hotbar: same place, frames, numbers and fonts. Off = the simple bar drawn by the mod (also used automatically if the copy cannot be made)");
 
             // ---- [Multiplayer] ----
@@ -322,6 +340,7 @@ namespace CrapMechanics
             ChipKeyCfg = C.Bind("Chip", "make_key", "K", "Circuit Chip (0.38.0): with blocks selected by the game's selection tool (G), this key turns them into a chip — the next Circuit Chip placed in the garage takes the circuit. A key name of the Input System (K, F9, Numpad5...).");
             ChipScaleMinCfg = C.Bind("Chip", "mini_scale_min", 0.25f, new ConfigDescription("Circuit Chip (0.38.6): the SCALE knob's smallest value, times the size that fits the glass (1 = fits).", new AcceptableValueRange<float>(0.05f, 10f)));
             ChipScaleMaxCfg = C.Bind("Chip", "mini_scale_max", 2f, new ConfigDescription("Circuit Chip (0.38.6): the SCALE knob's largest value, times the size that fits the glass (above 1 the miniature leaves the glass).", new AcceptableValueRange<float>(0.05f, 10f)));
+            ChipMiniMaxCfg = C.Bind("Chip", "mini_max_blocks", 600, "Circuit Chip: a miniature of more blocks than this draws only its biggest ones (the hull and the large pieces). Every miniature block is a handful of things the game moves and draws every frame, so a whole ship in a chip costs like a second ship. 0 = no limit. The circuit that runs inside is not affected. Counts for miniatures built from now on (reload the blueprint)");
             ChipMiniCablesCfg = C.Bind("Chip", "mini_cables", false, "Circuit Chip (0.38.11): draw the circuit's cables in the miniature too. Off = lighter (on a big circuit most blocks are cable cells, too small to see in the glass). Takes effect when a miniature is made again (reload the blueprint).");
             ChipTestCfg = C.Bind("Debug", "chip_test", false, "(TEST ONLY, 0.37.0) Research for the circuit miniaturizer: 3 s after a launch (host only) makes four LOOSE game blocks 6 m above the ship (Constant, Condition, two Wireless Transmitters), links their ports directly and writes 10 'chip test:' lines, one per second. They touch nothing and are removed when the simulation ends. Does not need debug_tools.");
             MomentumWatchCfg = C.Bind("Debug", "momentum_watch", false, "(log only) A ship flying with no air can only have its spin changed from outside, by its thrusters: the mod's welds, the servos, the pistons and the car resting on the floor only pass momentum from one piece to another, they cannot create it. Every half second this adds up the spin momentum of every part of the vehicle and says how fast the total is drifting, and what that drift is worth as degrees per second added to the hull each second. Drifting with the thrusters off means the mod is making spin out of nothing, and the number says how much. Costs almost nothing and needs no special flight");
@@ -369,6 +388,9 @@ namespace CrapMechanics
                 var regs = global::ComponentsFramework.ComponentsFrameworkApi.RegisterComponents(PluginInfo.PluginName, Wheels.Configure);
                 Mirrors.Connect(regs);   // 0.12.14: V in the garage ("M" versions)
                 RubberSeal.Connect(regs);   // 0.31.28: the seal prefabs (their lips get a no-push copy once the game has built them)
+                BlockSettings.Connect(regs);   // 0.39.0: the Wrench's list of the mod's blocks
+                ChipCollision.Connect(regs);   // 0.40.0
+                Wrench.ConnectHand(regs);   // 0.41.0: the 3D Wrench in the hand (a copy of the rack prefab's Wrench)
                 Hotbar.Connect(regs);   // 0.31.35: the Phone Dock's inventory icon = the phone's icon in the in-flight hotbar
                 global::ComponentsFramework.ComponentsFrameworkApi.RegisterLocalization();
             }
@@ -412,6 +434,7 @@ namespace CrapMechanics
         public static void Apply()
         {
             JointSystem.PistonSpeed = V(PistonSpeed); JointSystem.PistonImpulse = V(PistonImpulse);
+            JointSystem.IterationsBack = V(IterationsBackCfg); TickCap.Max = V(MaxTicksCfg);   // 0.42.3
             JointSystem.PistonConsumptionPerM = V(PistonConsumption); JointSystem.MotorRamp = V(MotorRamp); JointSystem.ForceReserve = V(ForceReserve); JointSystem.ServoImpulse = V(ServoImpulse); JointSystem.ServoDegrees = V(ServoDegrees); JointSystem.ServoSpeed = V(ServoSpeed); JointSystem.ServoTipSpeed = V(ServoTipSpeed); JointSystem.ServoGain = V(ServoGain); JointSystem.SnapBack = V(SnapBack); JointSystem.PistonCollides = V(PistonCollides); JointSystem.WholeUntilMoved = V(WholeUntilMoved); JointSystem.TurretWholeUntilAimed = V(TurretWhole); JointSystem.MassRatio = V(MassRatio); Marker.NoteWindow = MarkWindow != null && V(MarkWindow); JointSystem.MassFactorMax = V(MassFactorMax); JointSystem.TurretMassFactor = V(TurretMassFactor); JointSystem.PistonTiltMax = V(PistonTilt); ModLog.Tracing = Dbg && TraceCfg != null && V(TraceCfg);   // 0.24.0: Apply runs on every change in the menu — without this, turning on the trace in Mod Menu did nothing
             // 0.24.1: this remainder was INSIDE the comment above since 0.24.0 (solver, reinforcement, rails, servo... went back to the code's defaults)
             JointSystem.ServoInvert = V(ServoInvert); JointSystem.BearingSupport = V(BearingSupport); Wheels.SportsFriction = V(WheelFriction); Wheels.OffroadFriction = V(WheelFrictionOffroad); Wheels.TileFriction = V(TileFrictionCfg); JointSystem.SolverIterations = V(SolverIterations); JointSystem.IterationsAlways = V(IterationsAlways); JointSystem.IterationsMoving = V(IterationsMovingCfg); JointSystem.Rigid = V(Stiffness); JointSystem.ZeroGravLaunch = V(ZeroGravLaunch); JointSystem.FitWait = V(FitWait); JointSystem.BaseReinforce = V(BaseReinforce); RadarIcon.Request = V(IconBeacon); RadarIcon.Slot = V(IconSlot); JointSystem.StartTime = V(StartTime); JointSystem.StartPause = V(StartPause); JointSystem.NoCollisionAtStart = V(NoCollision); JointSystem.PistonRails = V(PistonRails); JointSystem.PistonRailsPerMeter = V(PistonRailsPerMeter); Couplers.MaxAngle = V(RecouplerAngle); Couplers.Tolerance = V(RecouplerSlack); Couplers.Join = V(RecouplerMerge); Couplers.PullTime = V(RecouplerPull); Couplers.HideNear = V(BeaconHide); Couplers.HideOwn = BeaconOwn == null || V(BeaconOwn); Couplers.BeaconPowerUse = V(BeaconConsumption);
@@ -428,7 +451,7 @@ namespace CrapMechanics
             if (NoDragCfg != null) DragWatch.NoDrag = Dbg && V(NoDragCfg);
             if (ChipTestCfg != null) ChipTest.On = ChipTestCfg.Value;   // 0.37.0
             if (ChipKeyCfg != null && Enum.TryParse<UnityEngine.InputSystem.Key>(ChipKeyCfg.Value, true, out var ck)) Chip.MakeKey = ck;   // 0.38.0
-            if (ChipScaleMinCfg != null) Chip.ScaleMin = ChipScaleMinCfg.Value; if (ChipScaleMaxCfg != null) Chip.ScaleMax = ChipScaleMaxCfg.Value; if (ChipMiniCablesCfg != null) Chip.MiniCables = ChipMiniCablesCfg.Value;   // 0.38.6 / 0.38.11
+            if (ChipScaleMinCfg != null) Chip.ScaleMin = ChipScaleMinCfg.Value; if (ChipScaleMaxCfg != null) Chip.ScaleMax = ChipScaleMaxCfg.Value; if (ChipMiniMaxCfg != null) Chip.MiniMaxBlocks = ChipMiniMaxCfg.Value; if (ChipMiniCablesCfg != null) Chip.MiniCables = ChipMiniCablesCfg.Value;   // 0.38.6 / 0.38.11
             if (MomentumWatchCfg != null) MomentumWatch.Enabled = Dbg && V(MomentumWatchCfg);
             if (SealWatchCfg != null) SealWatch.Enabled = Dbg && V(SealWatchCfg);   // 0.31.28 seal 2
             if (SealSolidCfg != null) RubberSeal.SolidFraction = V(SealSolidCfg) / 100f;   // 0.31.30
@@ -460,7 +483,9 @@ namespace CrapMechanics
             if (ThrustBalanceCfg != null) ThrustBalance.Enabled = V(ThrustBalanceCfg);
             if (RemotePower != null) { RemoteComputer.PowerUse = V(RemotePower); RemoteComputer.RangeM = V(RemoteRange); RemoteComputer.WindowTicks = Math.Max(1, V(RemoteWindow)); }   // remote control (delivery 1)
             if (RemoteLongPress != null) { Phone.ShortPress = V(RemoteLongPress); Hotbar.Hand3D = V(RemoteHand3D); }   // remote control (delivery 2)
-            if (RemoteHandLow != null) { Hotbar.HandLow = V(RemoteHandLow); Hotbar.GameLook = V(RemoteGameBar); }   // remote control (round 0.31.35)
+            if (RemoteHandLow != null) { Hotbar.HandLow = V(RemoteHandLow); Hotbar.GameLook = V(RemoteGameBar); }
+            if (WrBg != null) { Wrench.BgOpacity = WrBg.Value; Wrench.TextOpacity = WrText.Value; Wrench.TextSize = WrTextSize.Value; Wrench.PanelSize = WrSize.Value; Wrench.PanelX = WrX.Value; Wrench.PanelY = WrY.Value;
+                                Wrench.SumOn = WrSum.Value; Wrench.SumOpacity = WrSumBg.Value; Wrench.SumSize = WrSumSize.Value; Wrench.SumX = WrSumX.Value; Wrench.SumY = WrSumY.Value; Wrench.Reach = WrReach.Value; }   // 0.39.2   // remote control (round 0.31.35)
             if (MpOwnerOnly != null) { Multi.OwnerOnly = V(MpOwnerOnly); Multi.FakeClient = V(MpFakeClient); Multi.BreakOnClient = V(MpBreakClient); Multi.RingOnClient = V(MpRingClient); ModNet.Log = V(MpNetLog); ModNet.Loopback = V(MpLoopback); }   // 0.24.0-mp; 0.28.0
             JointSystem.FuelConsumption = V(FuelConsumption); JointSystem.FuelPower = V(FuelPower); JointSystem.BrakeFactor = V(BrakeFactor);
             JointSystem.TurretSens = V(TurretSens); JointSystem.TurretGain = V(TurretGain); JointSystem.TurretMaxSpeed = V(TurretMaxSpeed); JointSystem.TurretLinkAccel = System.Math.Max(10f, V(TurretLinkAccel));
@@ -516,7 +541,7 @@ namespace CrapMechanics
                 // 0.31.26 (U7): start of PhysicsSystemGroup — after every OrderFirst system of the FixedStep group (the game's gravity write
                 // included) and before the physics world is built: the launch gravity window is written here
                 else if (p == Ecs.PtrPhysicsSystem && Ecs.PtrPhysicsSystem != IntPtr.Zero) { if (!ReplayLink.InPlayback()) { Perf.Wait(JointSystem.CurrentEm, Perf.WPhysics); long t = TickProf.T0(); JointSystem.GravityInTick(JointSystem.CurrentEm); TickProf.Add(TickProf.Gravity, t); } }
-                else if (p == Ecs.PtrPresentation && Ecs.PtrPresentation != IntPtr.Zero) { if (JointSystem.SeatedTurret != null) JointSystem.TurretCameraLTW(true); Hotbar.PlaceHand(); }   // remote control (delivery 2): the phone in the hand follows the camera
+                else if (p == Ecs.PtrPresentation && Ecs.PtrPresentation != IntPtr.Zero) { if (JointSystem.SeatedTurret != null) JointSystem.TurretCameraLTW(true); Hotbar.PlaceHand(); Wrench.PlaceHand(); }   // remote control (delivery 2): the phone in the hand follows the camera
                 else if ((p == Ecs.PtrTickPre || p == Ecs.PtrTickPost) && p != IntPtr.Zero)
                 {
                     // (0.19.6: the LRT copied its signal here too — 0.31.26, item 46: only in the TickPost postfix now, see below)
@@ -535,7 +560,8 @@ namespace CrapMechanics
                         // 0.31.26 (item 1): releases the mod asked for — 1e35 strain inside the tick, after the FrameInit zeroing and before CheckJoints,
                         // exactly where SCTick_Decoupler writes it [recon/EPC_SCDecoupler.cs:51; SpaceshipCheckJoints.cs:6,104-106]
                         t = TickProf.T0(); JointSystem.BreakInTick(JointSystem.CurrentEm); TickProf.Add(TickProf.Breaks, t);
-                        t = TickProf.T0(); RemoteComputer.BeforeTick(JointSystem.CurrentEm); TickProf.Add(TickProf.Remote, t);   // remote control: the receivers' values before the game's wireless job (only during a send window)   // 0.31.35: timed
+                        t = TickProf.T0(); RemoteComputer.BeforeTick(JointSystem.CurrentEm); TickProf.Add(TickProf.Remote, t);
+                        PortDebug.BeforeTickPost(JointSystem.CurrentEm);   // 0.42.0: the Wrench's Debug overrides, over the cables (after the mod's own port writes)   // remote control: the receivers' values before the game's wireless job (only during a send window)   // 0.31.35: timed
                     }
                 }
             }
@@ -574,7 +600,7 @@ namespace CrapMechanics
                     // recon/Spaceship__part_a.cs:694]: the other three copies per tick wrote the same value (the latency does not change)
                     Perf.Wait(JointSystem.CurrentEm, __instance.Pointer == Ecs.PtrTickPost ? Perf.WAfterTickPost : Perf.WAfterTickPre);   // 0.31.35: [Debug] perf_split_waits
                     Ecs.Begin(JointSystem.CurrentEm);
-                    if (__instance.Pointer == Ecs.PtrTickPost) { long t = TickProf.T0(); Radio.Copy(JointSystem.CurrentEm, true); TickProf.Add(TickProf.Radio, t); }
+                    if (__instance.Pointer == Ecs.PtrTickPost) { PortDebug.AfterTickPost(JointSystem.CurrentEm); long t = TickProf.T0(); Radio.Copy(JointSystem.CurrentEm, true); TickProf.Add(TickProf.Radio, t); }   // 0.42.0: + Debug overrides back
                     // remote control (delivery 1): the Remote Computer's row outputs and its wireless send, after SCTick_WirelessTransmitter (this group)
                     if (__instance.Pointer == Ecs.PtrTickPost && !ReplayLink.InPlayback()) { long t = TickProf.T0(); RemoteComputer.AfterTick(JointSystem.CurrentEm); TickProf.Add(TickProf.Remote, t); }   // 0.31.35: timed
                     // 0.31.26 (item 3): the thrusters have filled their buffers (SCTick_Thruster_Forces, inside this group) and the game's
@@ -644,7 +670,8 @@ namespace CrapMechanics
                 Perf.Frame();       // 0.31.35
                 Texts.Undo();
                 try { Transition.Step(); } catch (Exception ex) { if (errors++ < 3) ModLog.Warn("transition log: " + ex.Message); }   // 0.19.12: snapshots at +1/+3/+6 s (before any early return)
-                try { Phone.Guard(); } catch (Exception ex) { if (errors++ < 3) ModLog.Warn("phone guard: " + ex.Message); }   // remote control: closes the phone / gives the input back even when the cycle returns early
+                try { Phone.Guard(); } catch (Exception ex) { if (errors++ < 3) ModLog.Warn("phone guard: " + ex.Message); }
+                try { Wrench.Guard(); } catch (Exception ex) { if (errors++ < 3) ModLog.Warn("wrench guard: " + ex.Message); }   // 0.39.0   // remote control: closes the phone / gives the input back even when the cycle returns early
                 if (CrapMechanicsPlugin.IsActive == null || !CrapMechanicsPlugin.IsActive.Value) { if (world != null && world.IsCreated && !Unloading.Active) SoundSeal.Pause(world.EntityManager); return; }   // 0.31.30 sound: the mod's sound cells go too
                 if (Unloading.Window) return;   // 01/10: the game is unloading the world — no reading the ECS (0.31.26, item 14: only the 3 s after ClearGame)
                 if (Unloading.Pending) { Unloading.Confirm(); try { JointSystem.ForgetAll(); Ecs.ResetPointers(); FrameFaces.Forget(); SealWatch.Forget(); SoundSeal.Forget(); ShipShare.Forget(); } catch (Exception ex) { ModLog.Warn("after unload: " + ex.Message); } }
@@ -652,6 +679,7 @@ namespace CrapMechanics
                 InventoryTab.Step();
                 try { ShipShare.Frame(); } catch (Exception ex) { if (errors++ < 3) ModLog.Warn("ship share: " + ex.Message); }   // 0.31.40: export key in the blueprint menu, Inbox imports
                 float dt = UnityEngine.Time.deltaTime;
+                try { CmBp.Step(UnityEngine.Time.unscaledDeltaTime); } catch (Exception ex) { if (errors++ < 3) ModLog.Warn("cmbp: " + ex.Message); }   // 0.42.1: the blueprints' .cmbp
                 try { Props.Step(dt); } catch (Exception ex) { if (errors++ < 3) ModLog.Warn("properties: " + ex.Message); }   // 0.23.2
                 try { BlockIndex.Step(dt); } catch (Exception ex) { if (errors++ < 3) ModLog.Warn("blocks: " + ex.Message); }   // 0.29.0
                 if (world == null || !world.IsCreated)
@@ -675,6 +703,7 @@ namespace CrapMechanics
                 if (MenuBP()) { SoundSeal.Pause(world.EntityManager); return; }   // 0.31.30 sound
                 Ecs.PreparePointers();
                 try { if (H != null) Perf.SystemTimingStep(H); } catch (Exception ex) { if (errors++ < 3) ModLog.Warn("system timing: " + ex.Message); }   // 0.31.35
+                try { TickCap.Step(world, world.EntityManager); } catch (Exception) { }   // 0.42.3
                 Perf.Wait(world.EntityManager, Perf.WCycle);   // 0.31.35: [Debug] perf_split_waits
                 var sw = System.Diagnostics.Stopwatch.StartNew();
                 Ecs.Begin(world.EntityManager);   // 0.31.35: the read cache answers during the mod's cycle (emptied by every structural change the mod makes)
@@ -697,6 +726,8 @@ namespace CrapMechanics
                 Measure(sw.Elapsed.TotalMilliseconds, dt);
                 try { AutoSize.Step(dt); } catch (Exception) { }   // 0.35.0
                 try { Chip.Step(world.EntityManager, dt); } catch (Exception ex) { if (errors++ < 3) ModLog.Warn("circuit chip: " + ex.Message); }   // 0.38.0
+                try { Wrench.Frame(world.EntityManager, dt); } catch (Exception ex) { if (errors++ < 3) ModLog.Warn("wrench: " + ex.Message); }   // 0.39.0
+                try { ChipCollision.Step(world.EntityManager, dt); } catch (Exception ex) { if (errors++ < 3) ModLog.Warn("chip collision: " + ex.Message); }   // 0.40.0
                 try { ChipTest.Step(world.EntityManager, dt); } catch (Exception ex) { if (errors++ < 3) ModLog.Warn("chip test: " + ex.Message); }   // 0.37.0 [Debug] chip_test
                 try { ShipShare.WorldStep(world.EntityManager, dt); } catch (Exception ex) { if (errors++ < 3) ModLog.Warn("ship share: " + ex.Message); }   // 0.31.40: the flight settings of an imported ship while it is the one in the garage / flying
                 RadarIcon.Step(dt); JointSystem.T("radar icons — cycle end"); if (JointSystem.Trail > 0) JointSystem.Trail--;
@@ -749,7 +780,7 @@ namespace CrapMechanics
             }
             return menuOpen;
         }
-        void OnGUI() { try { JointSystem.DrawAdjust(); } catch (Exception ex) { if (errors++ < 5) ModLog.Error("OnGUI: " + ex); } try { ThrustBalance.Draw(); } catch (Exception ex) { if (errors++ < 5) ModLog.Error("OnGUI (thrust balance): " + ex); } try { Hotbar.Draw(); } catch (Exception ex) { if (errors++ < 5) ModLog.Error("OnGUI (hotbar): " + ex); } try { Phone.Draw(); } catch (Exception ex) { if (errors++ < 5) ModLog.Error("OnGUI (phone): " + ex); } try { ShipShare.Draw(); } catch (Exception ex) { if (errors++ < 5) ModLog.Error("OnGUI (ship share): " + ex); } }
+        void OnGUI() { try { JointSystem.DrawAdjust(); } catch (Exception ex) { if (errors++ < 5) ModLog.Error("OnGUI: " + ex); } try { ThrustBalance.Draw(); } catch (Exception ex) { if (errors++ < 5) ModLog.Error("OnGUI (thrust balance): " + ex); } try { Hotbar.Draw(); } catch (Exception ex) { if (errors++ < 5) ModLog.Error("OnGUI (hotbar): " + ex); } try { Phone.Draw(); } catch (Exception ex) { if (errors++ < 5) ModLog.Error("OnGUI (phone): " + ex); } try { Wrench.Draw(); } catch (Exception ex) { if (errors++ < 5) ModLog.Error("OnGUI (wrench): " + ex); } try { ShipShare.Draw(); } catch (Exception ex) { if (errors++ < 5) ModLog.Error("OnGUI (ship share): " + ex); } }
         void LateUpdate() { try { if (JointSystem.SeatedTurret != null) JointSystem.TurretCameraLTW(false); } catch (Exception ex) { if (errors++ < 5) ModLog.Error("LateUpdate: " + ex); } }
         void OnApplicationQuit() { try { if (world != null && world.IsCreated) JointSystem.Clean(world.EntityManager); } catch (Exception) { } }
     }

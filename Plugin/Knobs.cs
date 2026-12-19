@@ -248,6 +248,7 @@ namespace CrapMechanics
         public static void Step(EntityManager em, Joint j, float dt)
         {
             if (!Prepare()) return;
+            if (!j.repairChecked) { j.repairChecked = true; try { RepairMiniM(em, j.block); } catch (Exception) { } }   // 0.42.1
             j.tKnob += dt;
             // 0.19.3 (Andre: "the tooltip only shows up after I start the simulation"): like the beacon — looks for the knob again every 3 s
             // (in the garage it may switch entities without the old one dying) and rewrites the hint when the entity changes; logs once when found
@@ -294,10 +295,10 @@ namespace CrapMechanics
             if (!Ecs.Alive(em, j.knobMin) || j.tKnob == 0f)
             {
                 var k = FindMin(em, j.block);
-                if (Ecs.IsNull(k)) { j.knobMin = k; j.servoMinDegrees = float.NaN; return; }
+                if (Ecs.IsNull(k)) { j.knobMin = k; }
                 if (k.Index != j.knobMin.Index || k.Version != j.knobMin.Version) { j.knobMin = k; j.knobMinHint = int.MinValue; }
             }
-            if (Ecs.IsNull(j.knobMin)) return;
+            if (Ecs.IsNull(j.knobMin)) { j.servoMinDegrees = (int)ServoMinDegreesOf(StoredOr(em, j.block, "min", MinSeedOf(vMax))); return; }   // 0.40.0: no knob on the model = the Wrench's value
             float v = ReadValue(em, j.knobMin); if (float.IsNaN(v)) return;
             v = Persist(em, j.knobMin, j.block, v, "min", MinSeedOf(vMax));
             int g = (int)ServoMinDegreesOf(v); j.servoMinDegrees = g;
@@ -325,16 +326,17 @@ namespace CrapMechanics
             if (!Ecs.Alive(em, j.knobSpring) || j.tKnob == 0f)
             {
                 var k = FindSpring(em, j.block);
-                if (Ecs.IsNull(k)) { j.knobSpring = k; if (j.springHz != 0f) { j.springHz = 0f; j.springDirty = true; } return; }
+                if (Ecs.IsNull(k)) { j.knobSpring = k; }
                 if (k.Index != j.knobSpring.Index || k.Version != j.knobSpring.Version) { j.knobSpring = k; j.knobSpringHint = int.MinValue; }
             }
-            if (Ecs.IsNull(j.knobSpring)) return;
-            float v = ReadValue(em, j.knobSpring); if (float.IsNaN(v)) return;
-            v = Persist(em, j.knobSpring, j.block, v, "spr");
+            float v;
+            if (Ecs.IsNull(j.knobSpring)) v = StoredOr(em, j.block, "spr", 0f);   // 0.40.0: no knob on the model = the Wrench's value
+            else { v = ReadValue(em, j.knobSpring); if (float.IsNaN(v)) return; }
+            if (!Ecs.IsNull(j.knobSpring)) v = Persist(em, j.knobSpring, j.block, v, "spr");
             float hz = SpringOf(v);
             if (hz != j.springHz) { j.springHz = hz; j.springDirty = true; ModLog.Info(j.name + " " + j.block.Index + ": SPRING knob " + (hz > 0f ? hz.ToString("F1") + " Hz" : "off")); }
             int key = (int)Math.Round(hz * 10f) + 700000;
-            if (key != j.knobSpringHint) { j.knobSpringHint = key; Hint(em, j.knobSpring, SpringHint(hz)); }
+            if (key != j.knobSpringHint && !Ecs.IsNull(j.knobSpring)) { j.knobSpringHint = key; Hint(em, j.knobSpring, SpringHint(hz)); }
             BearingCoil.Show(em, j.block, hz > 0f);
         }
 
@@ -344,10 +346,10 @@ namespace CrapMechanics
             if (!Ecs.Alive(em, j.knobSpeed) || j.tKnob == 0f)
             {
                 var k = FindSpeed(em, j.block);
-                if (Ecs.IsNull(k)) { j.knobSpeed = k; j.speedKnob = 0f; return; }
+                if (Ecs.IsNull(k)) { j.knobSpeed = k; }
                 if (k.Index != j.knobSpeed.Index || k.Version != j.knobSpeed.Version) { j.knobSpeed = k; j.knobSpeedHint = int.MinValue; }
             }
-            if (Ecs.IsNull(j.knobSpeed)) return;
+            if (Ecs.IsNull(j.knobSpeed)) { j.speedKnob = SpeedOf(StoredOr(em, j.block, "spd", 0f)); return; }   // 0.40.0: no knob on the model = the Wrench's value
             float v = ReadValue(em, j.knobSpeed); if (float.IsNaN(v)) return;
             v = Persist(em, j.knobSpeed, j.block, v, "spd");
             float sp = SpeedOf(v); int key = SpeedKey(sp);
@@ -459,6 +461,40 @@ namespace CrapMechanics
             }
             return add.Count;
         }
+        /// <summary>0.42.1 (CmBp: a blueprint's .cmbp loaded with it): these values win, and the knobs of their blocks are restored again on
+        /// the next pass (the first look may already have seeded them with the prefab's defaults). Returns how many.</summary>
+        public static int MergeFresh(System.Collections.Generic.Dictionary<string, float> add)
+        {
+            LoadFile(); int n = 0; var gs = new System.Collections.Generic.HashSet<string>(StringComparer.Ordinal);
+            foreach (var kv in add) { if (string.IsNullOrEmpty(kv.Key) || float.IsNaN(kv.Value)) continue; saved[kv.Key] = kv.Value; n++; if (kv.Key.Length >= 32) gs.Add(kv.Key.Substring(0, 32)); }
+            if (n == 0) return 0;
+            dirty = true;
+            var drop = new System.Collections.Generic.List<long>();
+            foreach (var kv in applied) if (kv.Value != null && kv.Value.Length >= 32 && gs.Contains(kv.Value.Substring(0, 32))) drop.Add(kv.Key);
+            foreach (var k in drop) applied.Remove(k);
+            return n;
+        }
+        // 0.42.1 (Andre: the proto4's front bearings at wrong angles; the Wrench's log showed every mirrored Mini Bearing of proto3 / proto4 with
+        // MAX 1, MIN 0, SPEED 0.125 and the angle output 0 — the Mini Bearing's defaults (MAX 0.1, MIN 0.125, SPEED 0, output 1) one place off:
+        // the old SC_MiniBearing M kept five controls after 0.40 (a packaging mistake) and they were stored under each other's keys). A
+        // mirrored Mini Bearing with exactly those four values gets the defaults back, once; the M prefab now has the normal one's controls.
+        static ulong hMiniM, hMiniGyroM; static bool repairHashes; static readonly System.Collections.Generic.HashSet<string> repaired = new System.Collections.Generic.HashSet<string>(StringComparer.Ordinal);
+        public static void RepairMiniM(EntityManager em, Entity block, ulong h = 0)
+        {
+            if (!repairHashes) { repairHashes = true; hMiniM = Ecs.HashPrefab("SC_MiniBearing M"); hMiniGyroM = Ecs.HashPrefab("SC_MiniGyroBearing M"); }
+            if (h == 0) { try { h = Ecs.Prefab(em, block); } catch (Exception) { return; } }
+            if (h == 0 || (h != hMiniM && h != hMiniGyroM)) return;
+            if (!Multi.Authoritative(em)) return;
+            string g; try { g = Ecs.Guid(em, block); } catch (Exception) { return; }
+            if (string.IsNullOrEmpty(g) || repaired.Contains(g)) return;
+            repaired.Add(g); LoadFile();
+            bool Is(string k, float v) => saved.TryGetValue(k, out var x) && Math.Abs(x - v) < 1e-4f;
+            if (!(Is(g, 1f) && Is(g + "|min", 0f) && Is(g + "|spd", 0.125f) && Is(g + "|sw", 0f))) return;
+            saved[g] = 0.1f; saved[g + "|min"] = 0.125f; saved[g + "|spd"] = 0f; saved[g + "|sw"] = 1f; dirty = true;
+            var drop = new System.Collections.Generic.List<long>(); foreach (var kv in applied) if (kv.Value != null && kv.Value.StartsWith(g, StringComparison.Ordinal)) drop.Add(kv.Key);
+            foreach (var k in drop) applied.Remove(k);
+            ModLog.Info("knobs: mirrored Mini Bearing " + block.Index + " (" + g.Substring(0, 8) + "…): its values were stored one place off (MAX 1, MIN 0, SPEED 0.125, output 0) — back to the defaults (MAX 45°, MIN 45°, speed from the config, output in degrees)");
+        }
         /// <summary>0.31.40 (Ship Share): a copy of every stored value (key = "{SCGuid}" or "{SCGuid}|{suffix}").</summary>
         public static System.Collections.Generic.Dictionary<string, float> Snapshot() { LoadFile(); return new System.Collections.Generic.Dictionary<string, float>(saved); }
         /// <summary>0.31.40 (Ship Share): values that came with an imported ship (its blocks have new SCGuids, so nothing of the player's is
@@ -472,6 +508,48 @@ namespace CrapMechanics
         }
         /// <summary>Remote control, delivery 2: a value kept in knobs.txt under "{SCGuid}|{suffix}" that belongs to no actionable (the Remote
         /// Computer's start state per row, set on the phone in the garage). false = nothing stored (or this machine is a client).</summary>
+        /// <summary>0.40.0: once a second in the garage (after the actionables' map): the bearings whose model has no input switch / SPRING knob
+        /// any more get them from the Wrench's stored values (which ports are open, the torsion coil), and the Arm Bearings are tracked
+        /// (their lean limits drive the arm drawn at rest).</summary>
+        static void StoredGarage(EntityManager em)
+        {
+            var inSw = new System.Collections.Generic.HashSet<long>(); foreach (var v in inSwitchesMod.Values) inSw.Add(Ecs.K(v.block));
+            var spr = new System.Collections.Generic.HashSet<long>(); foreach (var v in springKnobsMod.Values) spr.Add(Ecs.K(v));
+            var done = new System.Collections.Generic.HashSet<long>();
+            foreach (var kv in knobsMod)
+            {
+                var b = kv.Value.block; if (!kv.Value.bearing || !Ecs.Alive(em, b) || !done.Add(Ecs.K(b)) || JointSystem.HasJoint(b)) continue;
+                ulong h; try { h = Ecs.Prefab(em, b); } catch (Exception) { continue; }
+                JointSystem.KindFromHash(h, out _, out _, out var name);
+                if (!inSw.Contains(Ecs.K(b))) JointInputs.Apply(em, b, name, StoredOr(em, b, "inp", 0f) >= 0.5f);
+                if (!spr.Contains(Ecs.K(b)) && name != null && !name.StartsWith("SC_Mini")) BearingCoil.Show(em, b, SpringOf(StoredOr(em, b, "spr", 0f)) > 0f);
+                if (JointSystem.IsArmBlock(em, b)) JointSystem.ArmTrack(b);
+            }
+        }
+        /// <summary>0.40.0: the text a knob / switch that left the model would show (the Wrench's row label).</summary>
+        internal static string WrenchText(string suffix, bool spin, float v, float vMax)
+        {
+            switch (suffix)
+            {
+                case "min": return MinHint(spin, (int)ServoMinDegreesOf(v));
+                case "spd": return SpeedHint(SpeedOf(v));
+                case "spr": return SpringHint(SpringOf(v));
+                case "sw": return Text(v >= 0.5f ? "SC_Bearing_SwitchDegrees" : "SC_Bearing_SwitchNorm", v >= 0.5f ? "Angle out: degrees" : "Angle out: -1..1");
+                case "inp": return Text(v >= 0.5f ? "SC_Bearing_InputSide" : "SC_Bearing_InputBottom", v >= 0.5f ? "Input: side port" : "Input: bottom ports");
+            }
+            return suffix;
+        }
+        /// <summary>0.40.0: a setting that left the model (Wrench): its stored value, or the default the knob had.</summary>
+        public static float StoredOr(EntityManager em, Entity block, string suffix, float def) => StoredValue(em, block, suffix, out var v) ? v : def;
+        /// <summary>0.40.0: the bearing's INPUT switch (Entity.Null when the model has none: the Wrench keeps it as "inp").</summary>
+        public static Entity FindInSwitch(EntityManager em, Entity block)
+        {
+            if (!Prepare() || tiToggle.Value == 0) return Entity.Null;
+            foreach (var f in Ecs.Children(em, block)) if (Ecs.HasC(em, f, tiToggle) && IsSideSwitch(em, block, f)) return f;
+            return Entity.Null;
+        }
+        /// <summary>0.40.0: angle output in degrees? The switch on the model, or the Wrench's "sw" (default on).</summary>
+        public static bool AngleDegrees(EntityManager em, Entity block, Entity sw) => Ecs.Alive(em, sw) ? SwitchOn(em, sw) : StoredOr(em, block, "sw", 1f) >= 0.5f;
         public static bool StoredValue(EntityManager em, Entity block, string suffix, out float v)
         {
             v = 0f;
@@ -532,6 +610,7 @@ namespace CrapMechanics
                     if (JointSystem.KindFromHash(h, out var kx, out var sx, out _) && (kx == Kind.Pilot || (kx == Kind.Gyro && (sx == 0f || sx == 1f || sx == 2f))))   // 0.37.1: + the Stabilizers (their HOLD HEADING switch)
                     { if (kx == Kind.Pilot) JointSystem.PilotTrack(block); else if (sx == 2f) JointSystem.StabTrack(block); else if (sx == 1f) JointSystem.WheelTrack(block); else JointSystem.GyroTrack(block); continue; }
                     if (!JointSystem.BlockWithKnob(h, out _, out var bearing, out var spin, out var strokeP)) continue;
+                    if (bearing) { try { RepairMiniM(em, block, h); } catch (Exception) { } }   // 0.42.1
                     // 0.33.0: the bearing's INPUT switch (bottom inputs / side input) — its own list, hint and stored value
                     if (bearing && tiToggle.Value != 0 && Ecs.HasC(em, kn, tiToggle) && IsSideSwitch(em, block, kn))
                     { JointSystem.KindFromHash(h, out _, out _, out var bname); inSwitchesMod[Ecs.K(kn)] = (block, bname); continue; }
@@ -547,6 +626,7 @@ namespace CrapMechanics
                 }
             }
             if (turretTmp.Count > 0) TurretMap();
+            if (tMap == 0f) { try { StoredGarage(em); } catch (Exception ex) { ModLog.Warn("knobs: wrench settings in the garage: " + ex.Message); } }
             ModLog.Trace("knobs: map ready (" + knobsMod.Count + " knob(s), " + switchesMod.Count + " switch(es))");
             foreach (var kv in knobsMod)
             {

@@ -68,14 +68,18 @@ namespace CrapMechanics
             var recs = ReadRecords(File.ReadAllBytes(path));
             if (recs == null || recs.Count == 0) return;
             var freshIds = new HashSet<string>(StringComparer.Ordinal); foreach (var f in fresh) freshIds.Add(f.g);
+            // 0.42.1: the values saved WITH the blueprint (CmBp, <id>.cmbp) win over knobs.txt
+            bool hasCm = CmBp.Read(fileBase, out var cmK, out var cmN); var cmG = hasCm ? CmBp.GuidsOf(cmK, cmN) : new HashSet<string>(StringComparer.Ordinal);
             // the file's blocks that have something saved
-            var keyed = new List<int>(); int kept = 0;
+            var keyed = new List<int>(); int kept = 0; var keptG = new HashSet<string>(StringComparer.Ordinal);
             for (int i = 0; i < recs.Count; i++)
             {
                 string g = Hex16(recs[i].p);
-                if (!Knobs.HasGuid(g) && !Names.HasGuid(g)) continue;
-                if (freshIds.Contains(g)) kept++; else keyed.Add(i);
+                if (!Knobs.HasGuid(g) && !Names.HasGuid(g) && !cmG.Contains(g)) continue;
+                if (freshIds.Contains(g)) { kept++; keptG.Add(g); } else keyed.Add(i);
             }
+            if (hasCm && keptG.Count > 0) { int a0 = CmBp.Apply(cmK, cmN, keptG, out var b0); ModLog.Info("cmbp: " + fileBase + CmBp.Ext + " loaded with the blueprint: " + a0 + " value(s), " + b0 + " name(s)"); }
+            else if (!hasCm && kept > 0) ModLog.Info("cmbp: " + fileBase + " has no " + CmBp.Ext + " yet: the values come from knobs.txt");
             if (keyed.Count == 0) { if (kept > 0) ModLog.Info("blueprint ids: '" + fileBase + "' kept its block ids (" + kept + " with saved values)"); return; }
             // poses of the keyed records + a sample of the others (every 'step'-th) to check the placement
             var pick = new List<int>(keyed); int step = Math.Max(1, recs.Count / 64);
@@ -117,7 +121,9 @@ namespace CrapMechanics
             {
                 if (!bestMap.TryGetValue(i, out var ng)) continue;
                 string og = Hex16(recs[i].p); if (og == ng) continue;
-                int a = Knobs.CopyGuid(og, ng), b = Names.CopyGuid(og, ng);
+                int a, b;
+                if (cmG.Contains(og)) a = CmBp.ApplyAs(cmK, cmN, og, ng, out b);   // 0.42.1: from the blueprint's own .cmbp
+                else { a = Knobs.CopyGuid(og, ng); b = Names.CopyGuid(og, ng); }
                 if (a + b > 0) nb++; nk += a; nn += b;
             }
             ModLog.Info("blueprint ids: '" + fileBase + "' came in with new block ids (" + fresh.Count + " blocks; placement checked on " + best + " of " + poses.Count + "): "

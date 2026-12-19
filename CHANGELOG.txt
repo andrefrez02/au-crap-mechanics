@@ -1,3 +1,46 @@
+Version 0.42.3
+
+Needs the new asset bundle (Modkit Build): the mirrored Bearing with Slip Ring comes with it (it had kept its old knobs, like the mirrored Bearing and Mini Bearing fixed in 0.42.1).
+Wrench: it no longer answers while the game's selection tool (G) or a blueprint is being placed (a click inside G opened the Wrench).
+Performance: with the Wrench in the hand only the blocks that have settings are looked at (every block of the ship was, twice a second); a Circuit Chip's controls are read 10 times a second and their tooltips are only rebuilt when a value changes; the chip's links ask for write access only when a value changed; the raised solver iterations ([Physics] solver_iterations) go back to the game's own [Physics] solver_iterations_back seconds (6) after the last joint that needed them, and up again when one does (before, they stayed raised until the game restarted).
+New: [Chip] mini_max_blocks (600) — a miniature of more blocks draws only its biggest ones. [Physics] max_ticks_per_frame (0 = off) — caps how many physics ticks a slow frame may run to catch up with the clock: smoother picture, slow motion while the cap is hit (alone / host with nobody else).
+
+Version 0.42.2
+
+Bearings (Bearing, Mini Bearing, Bearing with Slip Ring, Arm Bearings' heads), a START ANGLE in the Wrench's Advanced group (2Cent): with it on, at the launch the head turns to that angle and holds it until the first signal that is not 0 arrives (or a shaft turns it); from then on it is a normal servo from its usual zero — not an offset. -360 to 360 degrees, + = the MAX side.
+
+Version 0.42.1
+
+Needs the new asset bundle (Modkit Build): the mirrored Bearing and Mini Bearing come with it.
+Settings saved WITH the blueprint: every blueprint gets a <id>.cmbp file next to its .bp in the game's Blueprints folder, with the mod's values of its blocks (knobs, switches, Wrench settings, names). It is written whenever the game saves the blueprint (the autosave too), and read when the blueprint is loaded — what was saved with the ship wins. The first start makes one for every blueprint from the values the mod already had. Ship Share exports take it, imports write it.
+Fix: the mirrored Bearing (M) and Mini Bearing (M) still had all their old knobs and switches on the model after 0.40, and on the mirrored Mini Bearings the values ended up stored one place off (MAX 360 degrees, MIN 0, SPEED 1.2 rad/s, angle output in -1..1 instead of the defaults): mirrored pairs turned to wrong angles. The mirrored ones now have the normal ones' controls, and a mirrored Mini Bearing with exactly those values gets the defaults back once.
+The log has one SETTINGS line per bearing 4 s into each flight: every value it uses, where it came from and what arrives on its inputs.
+
+Version 0.42.0
+
+Needs the new asset bundle (Modkit Build): the new Wrench model comes with it.
+Wrench: a new model (a real combination wrench: open end with flat jaws, ring end with a 12-point star, rubber grip). In flight it shows in the hand in the phone's place; in the garage it is not drawn (the game's tool hand).
+Wrench panel: the mouse wheel over a value (the right half of its row) changes it, anywhere else it scrolls; Left / Right (or Up / Down) change the row under the mouse. Shift = x10, Ctrl = x0.1. Clicking a number still types it.
+Wrench panel, new Debug group (flight only, host): every data input of the block (the mod's and the game's) with what arrives on it now and a switch to override it with a number of yours, every tick, over what its cable brings — to test a block without building its logic; every output with the value it sends now. Temporary: nothing is saved, all overrides go when the flight ends.
+
+Version 0.41.0
+
+Needs the new asset bundle (Modkit Build): the Arm Bearings' new ports and the lower 3-Axis base come with it.
+Wrench on the game's own blocks: aim at a logic, math or electronics block of the game (Condition, Delay, Round, Differentiator, Initializer, Memory, Accumulator, Data Hub, Constant, Simple Threshold, Remapper, switches, knobs, levers, lights ...): its controls show in the corner and the right click opens the same panel. Switches are ON/OFF (Memory and Accumulator: Level / Edge; the Data Hub: which input goes to the output), knobs with positions are a choice (the Condition shows its comparison, the Round its rounding, the Delay and the Initializer their ticks), number labels (Constant, Simple Threshold, the Remapper's four) are typed in the panel: click, type (K, M and B work like on the block), Enter. Copy, Paste and Paste all work on them too. Nothing of the mod runs on these blocks: the panel changes exactly what the hand would. In multiplayer the number labels are read only (type them on the block).
+The Wrench shows in the hand (3D) instead of nothing.
+Arm Bearing: the arm's input and angle output moved down to the base, +X face, the two middle cells of the bottom row. Arm Bearing 3-Axis: the base is the Bearing's height now (no upper row); the forward/back input and output on the +X face, bottom row, and the sideways input and output underneath, by the +Z edge. Cables that older ships had on the old places come loose: plug them again.
+
+Version 0.40.0
+
+Needs the new asset bundle (Modkit Build): the Wrench, the Wrench Rack and the cleaner models come with it.
+New tool: the Wrench (Tools and Mechanics tabs). Hold it and aim at a block of the mod: its knobs and switches (with the text the block shows on them) appear in the upper right corner; a RIGHT click opens a panel with all of the block's settings in two groups that open and close — Settings (every knob and switch of its model; turning one turns the other) and Advanced (settings with no knob, kept with the block like the knobs, carried by Ship Share). Default, Copy, then Paste and Paste all (every block of that kind on the ship: it asks first, and the same button undoes it for 20 s); a long name shows whole in the line at the bottom, with what an Advanced setting does. Esc closes. The left click stays the game's (buttons, switches). On a client in flight the panel only shows the values. The Circuit Chip's panel has the K actions as buttons (K still works).
+Cleaner models: the blocks with many knobs and switches keep only their main ones, the rest moved into the Wrench (same values, so nothing saved is lost — old ships and Ship Share files keep their settings): Bearing, Gyro Bearing and Bearing with Slip Ring keep MAX and MIN (SPEED, SPRING, the angle output's switch and the input switch are in the Wrench); Mini Bearings keep MAX and the input switch; Arm Bearings also moved their lean knobs; the Circuit Chip keeps LOGIC and VIEW (the miniature's turn, place and scale are in the Wrench). Blocks with one or two controls, the Gyroscope, the seats and the Remote Computer keep theirs.
+Circuit Chip: a collision setting (Wrench, Advanced): the whole block, one MicroFrame cell, a custom box (X, Y, Z in metres, standing on its bottom) or none — for a miniature on a dashboard that must not bump into the screens moving around it. Counts from the next launch.
+New config section [Wrench]: the panel's background and text opacity, text size, panel size and place on the screen, the summary box (on/off, opacity, size, place) and the Wrench's reach.
+New block: Wrench Rack. A plate with a Wrench on it, for the ship: in flight tap E on the Wrench to take it into the hotbar, tap E on the empty rack to put it back (like the Phone Dock's phone).
+Arm Bearing and Arm Bearing 3-Axis (2Cent: "rotate freely on all of its available axes when there is no signal"): with nothing on a lean input the stem is now free between its MAX and MIN knobs — a real degree of freedom of the physics joint about the ball — so it falls with gravity and gives under loads; with the SPRING knob on it gives and comes back to the middle. A signal on the input makes it a servo again, starting from where the stem is. Only with the head free, locked or on its spring (a head driven by a shaft or a signal keeps the stem a servo).
+Advanced settings (Wrench): each lean of the Arm Bearings can be Auto (the default: as above), Servo (no signal holds 0, as before), Free (always) or Locked at a lock angle; every Bearing can lock its head with no signal ("Head with no signal: Locked", like a constant 0 on the servo input).
+
 Version 0.38.22
 
 Needs the new asset bundle (Modkit Build): the new blocks and the bearings' new knob come with it.

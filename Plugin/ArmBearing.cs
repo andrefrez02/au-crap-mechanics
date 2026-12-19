@@ -109,16 +109,17 @@ namespace CrapMechanics
                     a.tKnobs += dt;
                     if (a.tKnobs >= 3f || (Ecs.IsNull(a.kMax) && a.tKnobs >= 0.5f) || (a.tKnobs >= 0.1f && Knobs.FocusUnknownOn(a.block, a.kMax, a.kMin)))
                     { a.tKnobs = 0f; var f = FindActs(em, a.block, a.three ? Arm3KnobActs : ArmKnobActs); a.kMax = f[0]; a.kMin = f[1]; if (a.three) { a.k2Max = f[2]; a.k2Min = f[3]; } }
-                    float v = ActValue(em, a.kMax); if (!float.IsNaN(v)) a.maxDeg = ArmDegOf(Knobs.Persist(em, a.kMax, a.block, v, "armmax"), a.three);
-                    v = ActValue(em, a.kMin); if (!float.IsNaN(v)) a.minDeg = ArmDegOf(Knobs.Persist(em, a.kMin, a.block, v, "armmin"), a.three);
+                    // 0.40.0: a knob that left the model = the Wrench's value (same key), default 0.5 like the knob had
+                    float v = ActValue(em, a.kMax); a.maxDeg = ArmDegOf(float.IsNaN(v) ? Knobs.StoredOr(em, a.block, "armmax", 0.5f) : Knobs.Persist(em, a.kMax, a.block, v, "armmax"), a.three);
+                    v = ActValue(em, a.kMin); a.minDeg = ArmDegOf(float.IsNaN(v) ? Knobs.StoredOr(em, a.block, "armmin", 0.5f) : Knobs.Persist(em, a.kMin, a.block, v, "armmin"), a.three);
                     string tMax = a.three ? LocText("SC_BearingArm3_KnobArmMax", "Lean forward max: +{0}°") : LocText("SC_BearingArm_KnobArmMax", "Arm max: +{0}°");
                     string tMin = a.three ? LocText("SC_BearingArm3_KnobArmMin", "Lean back max: -{0}°") : LocText("SC_BearingArm_KnobArmMin", "Arm min: -{0}°");
                     if ((int)a.maxDeg != a.hMax && !Ecs.IsNull(a.kMax)) { a.hMax = (int)a.maxDeg; Knobs.Hint(em, a.kMax, tMax.Replace("{0}", a.hMax.ToString())); }
                     if ((int)a.minDeg != a.hMin && !Ecs.IsNull(a.kMin)) { a.hMin = (int)a.minDeg; Knobs.Hint(em, a.kMin, tMin.Replace("{0}", a.hMin.ToString())); }
                     if (a.three)
                     {
-                        v = ActValue(em, a.k2Max); if (!float.IsNaN(v)) a.max2Deg = ArmDegOf(Knobs.Persist(em, a.k2Max, a.block, v, "arm2max"), true);
-                        v = ActValue(em, a.k2Min); if (!float.IsNaN(v)) a.min2Deg = ArmDegOf(Knobs.Persist(em, a.k2Min, a.block, v, "arm2min"), true);
+                        v = ActValue(em, a.k2Max); a.max2Deg = ArmDegOf(float.IsNaN(v) ? Knobs.StoredOr(em, a.block, "arm2max", 0.5f) : Knobs.Persist(em, a.k2Max, a.block, v, "arm2max"), true);
+                        v = ActValue(em, a.k2Min); a.min2Deg = ArmDegOf(float.IsNaN(v) ? Knobs.StoredOr(em, a.block, "arm2min", 0.5f) : Knobs.Persist(em, a.k2Min, a.block, v, "arm2min"), true);
                         if ((int)a.max2Deg != a.h2Max && !Ecs.IsNull(a.k2Max)) { a.h2Max = (int)a.max2Deg; Knobs.Hint(em, a.k2Max, LocText("SC_BearingArm3_KnobArm2Max", "Lean right max: +{0}°").Replace("{0}", a.h2Max.ToString())); }
                         if ((int)a.min2Deg != a.h2Min && !Ecs.IsNull(a.k2Min)) { a.h2Min = (int)a.min2Deg; Knobs.Hint(em, a.k2Min, LocText("SC_BearingArm3_KnobArm2Min", "Lean left max: -{0}°").Replace("{0}", a.h2Min.ToString())); }
                     }
@@ -202,40 +203,52 @@ namespace CrapMechanics
                 }
             }
             ArmLimits(j, out float maxR, out float minR);
-            float sig = 0f; string from = "";
-            if (!Ecs.IsNull(j.armIn) && Ecs.ReadInput(em, j.armIn, out var v, out _, out var trail)) { sig = Math.Max(-1f, Math.Min(1f, v)); from = trail; }
+            float sig = 0f; string from = ""; bool has1 = false;
+            if (!Ecs.IsNull(j.armIn) && Ecs.ReadInput(em, j.armIn, out var v, out _, out var trail)) { sig = Math.Max(-1f, Math.Min(1f, v)); from = trail; has1 = true; }
             float goal = sig >= 0f ? sig * maxR : sig * minR;
+            // 0.39.0: the lean's mode (Wrench, Advanced): LOCKED holds the lock angle, FREE / AUTO without a signal = free stem (ArmFree.cs)
+            int freeAxes = 0;
+            if (j.armMode1 == AxisLocked) { goal = Math.Max(-minR, Math.Min(maxR, j.armLock1)); from = " (locked)"; j.armNoSig1 = 0f; }
+            else if (ArmAxisFree(j, j.armMode1, has1, ref j.armNoSig1, dt)) freeAxes |= 1;
             if (Math.Abs(goal - j.armGoal) > 1e-4f)
             {
                 if (DetailedLog && j.armLogs < 12 && Math.Abs(goal - j.armGoal) > 0.05f) { j.armLogs++; ModLog.Info(j.name + " " + j.block.Index + ": arm signal " + sig.ToString("F2") + " -> " + (goal * 57.29578f).ToString("F0") + " degrees (max +" + (maxR * 57.29578f).ToString("F0") + ", min -" + (minR * 57.29578f).ToString("F0") + ")" + from); }
                 j.armGoal = goal;
             }
-            // output: degrees with the angle switch on, else -1..1 over the knob of the side it is on
-            if (!Ecs.IsNull(j.armOut))
-            {
-                bool degrees = Knobs.SwitchOn(em, j.swAng);
-                float o = degrees ? j.armCmd * 57.29578f : (j.armCmd >= 0f ? (maxR > 1e-3f ? j.armCmd / maxR : 0f) : (minR > 1e-3f ? j.armCmd / minR : 0f));
-                if (!degrees) o = Math.Max(-1f, Math.Min(1f, o));
-                if (float.IsNaN(j.armLastOut) || Math.Abs(o - j.armLastOut) >= 1e-4f) { j.armLastOut = o; Ecs.WritePort(em, j.armOut, o); }
-            }
             if (j.arm3)
             {
                 // 0.38.20: the sideways lean, same rules (its own input, knobs and output)
                 Arm2Limits(j, out float max2, out float min2);
-                float sig2 = 0f;
-                if (!Ecs.IsNull(j.armIn2) && Ecs.ReadInput(em, j.armIn2, out var v2, out _, out _)) sig2 = Math.Max(-1f, Math.Min(1f, v2));
+                float sig2 = 0f; bool has2 = false;
+                if (!Ecs.IsNull(j.armIn2) && Ecs.ReadInput(em, j.armIn2, out var v2, out _, out _)) { sig2 = Math.Max(-1f, Math.Min(1f, v2)); has2 = true; }
                 float goal2 = sig2 >= 0f ? sig2 * max2 : sig2 * min2;
+                if (j.armMode2 == AxisLocked) { goal2 = Math.Max(-min2, Math.Min(max2, j.armLock2)); j.armNoSig2 = 0f; }
+                else if (ArmAxisFree(j, j.armMode2, has2, ref j.armNoSig2, dt)) freeAxes |= 2;
                 if (Math.Abs(goal2 - j.arm2Goal) > 1e-4f) j.arm2Goal = goal2;
+            }
+            ArmFreeUpdate(em, j, freeAxes, dt);   // 0.39.0
+            if (!Ecs.IsNull(j.armOut)) WriteArmOut(em, j, maxR, minR);
+            if (j.arm3)
+            {
+                Arm2Limits(j, out float max2, out float min2);
                 if (!Ecs.IsNull(j.armOut2))
                 {
-                    bool degrees = Knobs.SwitchOn(em, j.swAng);
+                    bool degrees = Knobs.AngleDegrees(em, j.block, j.swAng);
                     float o2 = degrees ? j.arm2Cmd * 57.29578f : (j.arm2Cmd >= 0f ? (max2 > 1e-3f ? j.arm2Cmd / max2 : 0f) : (min2 > 1e-3f ? j.arm2Cmd / min2 : 0f));
                     if (!degrees) o2 = Math.Max(-1f, Math.Min(1f, o2));
                     if (float.IsNaN(j.arm2LastOut) || Math.Abs(o2 - j.arm2LastOut) >= 1e-4f) { j.arm2LastOut = o2; Ecs.WritePort(em, j.armOut2, o2); }
                 }
             }
             ArmVisual(em, j, dt, j.armCmd, j.arm3 ? j.arm2Cmd : 0f);
-            if (j.arm3) ArmBallLog(em, j, dt);
+            if (j.arm3 && !j.armFree) ArmBallLog(em, j, dt);
+        }
+        /// <summary>The arm's angle output: degrees with the angle switch on, else -1..1 over the knob of the side it is on.</summary>
+        static void WriteArmOut(EntityManager em, Joint j, float maxR, float minR)
+        {
+            bool degrees = Knobs.AngleDegrees(em, j.block, j.swAng);
+            float o = degrees ? j.armCmd * 57.29578f : (j.armCmd >= 0f ? (maxR > 1e-3f ? j.armCmd / maxR : 0f) : (minR > 1e-3f ? j.armCmd / minR : 0f));
+            if (!degrees) o = Math.Max(-1f, Math.Min(1f, o));
+            if (float.IsNaN(j.armLastOut) || Math.Abs(o - j.armLastOut) >= 1e-4f) { j.armLastOut = o; Ecs.WritePort(em, j.armOut, o); }
         }
         /// <summary>0.38.20: once a second, how far the head's axis is from where the stem's command puts it (the ball spring's give, or a
         /// load the joint can't hold) — logged when it changes by 1 degree or more.</summary>
@@ -313,6 +326,7 @@ namespace CrapMechanics
         /// <summary>The arm moved: frame A again (from Fits, which leans it), into j.fa and into the physics joint as it is now.</summary>
         static unsafe void ArmWriteFrame(EntityManager em, Joint j)
         {
+            if (j.armFree) { ArmFreeWrite(em, j); return; }   // 0.39.0: the free stem's joints follow the held axis' command
             Fits(em, j, out var pA, out var eA, out var qA, out _, out _, out _);
             j.fa = Ecs.Frame(em, j.partA, pA, eA, qA);
             var pj = (PhysicsJoint*)em.GetComponentDataRawRW(j.joint, Ecs.tiJoint); if (pj == null) return;

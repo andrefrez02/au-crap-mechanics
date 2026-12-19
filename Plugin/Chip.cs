@@ -262,6 +262,24 @@ namespace CrapMechanics
             if (!Ecs.IsNull(chip)) { IntoChip(em, chip); return; }
             ShipShare.Toast(T("SC_Chip_NoSelection2", "Circuit Chip: select a circuit with the game's selection tool (G) and press {0}; or aim at a Circuit Chip and press {0} to update it from a blueprint").Replace("{0}", MakeKey.ToString()));
         }
+        /// <summary>0.39.0: the Wrench's panel of a chip — "Fill from a blueprint" (what K does aimed at the chip).</summary>
+        public static void WrenchFill(EntityManager em, Entity chip)
+        {
+            try { if (!On || Signal.Launched || !Prepare(em)) return; IntoChip(em, chip); }
+            catch (Exception ex) { ModLog.Warn("circuit chip: wrench: " + ex.Message); }
+        }
+        /// <summary>0.39.0: the Wrench's panel — "Make from the selection (G)" (what K does with blocks selected).</summary>
+        public static void WrenchFromSelection(EntityManager em)
+        {
+            try
+            {
+                if (!On || Signal.Launched || !Prepare(em)) return;
+                var sel = Selection(em);
+                if (sel.Count > 0) { Make(em, sel); return; }
+                ShipShare.Toast(T("SC_Chip_NoSelection3", "Circuit Chip: select the circuit with the game's selection tool (G) first, then use the Wrench's button again"));
+            }
+            catch (Exception ex) { ModLog.Warn("circuit chip: wrench: " + ex.Message); }
+        }
         /// <summary>0.38.9: K in the blueprint menu (called from ShipShare.Frame while the menu is open).</summary>
         public static void MenuKey()
         {
@@ -622,19 +640,18 @@ namespace CrapMechanics
                     {
                         if (n >= L.chipPorts.Length || !Ecs.Alive(em, L.chipPorts[n])) continue;
                         float v = *(float*)((byte*)em.GetComponentDataRawRO(L.chipPorts[n], Ecs.tiPort) + 8);
-                        var w = (byte*)em.GetComponentDataRawRW(port, Ecs.tiPort); if (*(float*)(w + 8) != v) *(float*)(w + 8) = v;
+                        if (*(float*)((byte*)em.GetComponentDataRawRO(port, Ecs.tiPort) + 8) != v) *(float*)((byte*)em.GetComponentDataRawRW(port, Ecs.tiPort) + 8) = v;   // 0.42.3: write access only when the value changed
                     }
                     foreach (var (i, o) in L.links)
                     {
                         float v = *(float*)((byte*)em.GetComponentDataRawRO(o, Ecs.tiPort) + 8);
-                        var w = (byte*)em.GetComponentDataRawRW(i, Ecs.tiPort);
-                        if (*(float*)(w + 8) != v) *(float*)(w + 8) = v;
+                        if (*(float*)((byte*)em.GetComponentDataRawRO(i, Ecs.tiPort) + 8) != v) *(float*)((byte*)em.GetComponentDataRawRW(i, Ecs.tiPort) + 8) = v;
                     }
                     foreach (var (src, n) in L.outs)   // what fed the OUT pin -> the chip's output N (the game passes it on to its cable)
                     {
                         if (n >= L.chipPorts.Length || !Ecs.Alive(em, L.chipPorts[n]) || !Ecs.Alive(em, src)) continue;
                         float v = *(float*)((byte*)em.GetComponentDataRawRO(src, Ecs.tiPort) + 8);
-                        var w = (byte*)em.GetComponentDataRawRW(L.chipPorts[n], Ecs.tiPort); if (*(float*)(w + 8) != v) *(float*)(w + 8) = v;
+                        if (*(float*)((byte*)em.GetComponentDataRawRO(L.chipPorts[n], Ecs.tiPort) + 8) != v) *(float*)((byte*)em.GetComponentDataRawRW(L.chipPorts[n], Ecs.tiPort) + 8) = v;
                     }
                 }
             }
@@ -661,7 +678,7 @@ namespace CrapMechanics
         // in flight, nothing is moved by the mod every frame. Their UniversePosition is stripped too (the floating origin would write their
         // Position). Built at a tiny scale, then fitted once the game has worked out where their renderers are: the real bounds of the
         // drawn circuit (each renderer's CRPLocalBounds through its LocalToWorld) give the scale and the lift that puts it on the floor.
-        sealed class MiniSet { public Entity chip; public string guid; public int frames; public bool fitted; public Entity[] acts; public float tFind = 9f, viewHold; public float sFit = 1f; public float3 lo, hi; public string pose = ""; public string[] hints = new string[9]; public long[] hinted = new long[9]; public int view = -1; public Entity body; public bool force; public int normalLayer = -1; public bool miniHidden; public Dictionary<long, (Entity e, int layer)> miniHid = new Dictionary<long, (Entity, int)>(); public Dictionary<long, (Entity e, int layer)> hid = new Dictionary<long, (Entity, int)>(); public List<(Entity e, float3 off, quaternion rot)> blocks = new List<(Entity, float3, quaternion)>(); }
+        sealed class MiniSet { public long hintKey = long.MinValue, poseKey = long.MinValue; public int lastEff = -9; public float tHide = 9f, tCtl = 9f; public Entity chip; public string guid; public int frames; public bool fitted; public Entity[] acts; public float tFind = 9f, viewHold; public float sFit = 1f; public float3 lo, hi; public string pose = ""; public string[] hints = new string[9]; public long[] hinted = new long[9]; public int view = -1; public Entity body; public bool force; public int normalLayer = -1; public bool miniHidden; public Dictionary<long, (Entity e, int layer)> miniHid = new Dictionary<long, (Entity, int)>(); public Dictionary<long, (Entity e, int layer)> hid = new Dictionary<long, (Entity, int)>(); public List<(Entity e, float3 off, quaternion rot)> blocks = new List<(Entity, float3, quaternion)>(); }
         static readonly Dictionary<long, MiniSet> minis = new Dictionary<long, MiniSet>();
         static TypeIndex[] tiStrip; static TypeIndex tiBounds, tiLocalBounds; static float tMini; static int miniFail, lastCount = -1;
         const float S0 = 0.02f;   // the scale the miniature is built at, before it is fitted
@@ -691,14 +708,16 @@ namespace CrapMechanics
             if (Signal.Launched != lastLaunched)
             {
                 lastLaunched = Signal.Launched;
-                foreach (var m in minis.Values) { RestoreAll(em, m); m.acts = null; m.view = -1; m.pose = ""; for (int i = 0; i < 9; i++) { m.hints[i] = null; m.hinted[i] = 0; } }
+                foreach (var m in minis.Values) { RestoreAll(em, m); m.acts = null; m.view = -1; m.pose = ""; m.poseKey = long.MinValue; m.hintKey = long.MinValue; m.lastEff = -9; for (int i = 0; i < 9; i++) { m.hints[i] = null; m.hinted[i] = 0; } }
             }
             foreach (var kv in minis)
             {
                 var m = kv.Value;
                 if (!Ecs.Alive(em, m.chip)) { (gone ??= new List<long>()).Add(kv.Key); continue; }
                 if (!m.fitted && ++m.frames >= 3) { try { Fit(em, m); } catch (Exception ex) { m.fitted = true; ModLog.Warn("circuit chip: fitting the miniature: " + ex.Message); } }
-                if (m.fitted) { try { Controls(em, m, dt); } catch (Exception ex) { if (warns++ < 5) ModLog.Warn("circuit chip: controls: " + ex.Message); } }
+                // 0.42.3 (performance): a chip's controls are read 10 times a second (they were read, with the block's id text made anew for each
+                // of the seven values kept by the Wrench, on every frame for every chip)
+                if (m.fitted) { m.tCtl += dt; if (m.tCtl >= 0.1f) { float dc = m.tCtl; m.tCtl = 0f; try { Controls(em, m, dc); } catch (Exception ex) { if (warns++ < 5) ModLog.Warn("circuit chip: controls: " + ex.Message); } } }
             }
             if (gone != null) foreach (var k in gone) { foreach (var b in minis[k].blocks) { try { if (Ecs.Alive(em, b.e)) Ecs.Destroy(em, b.e); } catch (Exception) { } } minis.Remove(k); }
             // a new chip, or a chip that took a circuit: looked for when the number of blocks changes, and every 5 s
@@ -734,8 +753,25 @@ namespace CrapMechanics
             var buf = (byte*)Marshal.AllocHGlobal(1024); var rng = new System.Random(); int made = 0;
             try
             {
+                // 0.42.3 (performance, Andre: "focus a lot on the miniatures"): every miniature block is a handful of entities the game moves
+                // and draws every frame; a whole ship in a chip doubled the world. A miniature of more than [Chip] mini_max_blocks draws only
+                // its biggest blocks (by the block's box) — the hull and the large pieces, which is what shows at that size.
+                HashSet<int> only = null;
+                if (MiniMaxBlocks > 0)
+                {
+                    var idx = new List<int>();
+                    for (int i = 0; i < d.blocks.Count; i++) { if (!prefabs.TryGetValue(d.blocks[i].prefab, out var pf0)) continue; if (!MiniCables && Ecs.Has(em, pf0, tiCableT)) continue; idx.Add(i); }
+                    if (idx.Count > MiniMaxBlocks)
+                    {
+                        idx.Sort((x, y) => { int c = BlockIndex.Volume(d.blocks[y].prefab).CompareTo(BlockIndex.Volume(d.blocks[x].prefab)); return c != 0 ? c : x.CompareTo(y); });
+                        only = new HashSet<int>(idx.GetRange(0, MiniMaxBlocks));
+                        ModLog.Info("circuit chip " + chip.Index + ": the miniature draws its " + MiniMaxBlocks + " biggest blocks of " + idx.Count + " ([Chip] mini_max_blocks)");
+                    }
+                }
+                int bi = -1;
                 foreach (var b in d.blocks)
                 {
+                    bi++; if (only != null && !only.Contains(bi)) continue;
                     if (!prefabs.TryGetValue(b.prefab, out var pf)) continue;
                     if (!MiniCables && Ecs.Has(em, pf, tiCableT)) continue;   // 0.38.11 (Andre: "take the cables out"): [Chip] mini_cables
                     Entity e; try { e = em.Instantiate(pf); } finally { Ecs.Dirty(); }
@@ -797,7 +833,7 @@ namespace CrapMechanics
             if (n == 0) { foreach (var (e, off, _) in m.blocks) { lo = math.min(lo, Ecs.Sub(off, new float3 { x = 0.25f, y = 0.25f, z = 0.25f })); hi = math.max(hi, Ecs.Add(off, new float3 { x = 0.25f, y = 0.25f, z = 0.25f })); } }
             var size = Ecs.Sub(hi, lo);
             float s = Math.Min(1f, Math.Min(MiniW / Math.Max(1e-3f, Math.Max(size.x, size.z)), MiniH / Math.Max(1e-3f, size.y)));
-            m.sFit = s; m.lo = lo; m.hi = hi; m.pose = "";   // 0.38.6: placed by Pose (the knobs), the next frame
+            m.sFit = s; m.lo = lo; m.hi = hi; m.pose = ""; m.poseKey = long.MinValue;   // 0.38.6: placed by Pose (the knobs), the next frame
             ModLog.Info("circuit chip " + m.chip.Index + ": miniature fitted — " + size.x.ToString("F2") + " x " + size.y.ToString("F2") + " x " + size.z.ToString("F2") + " m drawn at scale " + s.ToString("F3") + " (" + (n / 8) + " renderers measured" + (odd > 0 ? ", " + odd + " far from their block left out" : "") + ")");
         }
         // ------------------------------------------------------------------ 0.38.6 the chip's controls
@@ -817,6 +853,7 @@ namespace CrapMechanics
         static readonly float[] ActDefault = { 1f, 0f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.75f / 1.75f };
         public static float ScaleMin = 0.25f, ScaleMax = 2f;   // [Chip] mini_scale_min / mini_scale_max
         public static bool MiniCables = false;                  // [Chip] mini_cables (0.38.11)
+        public static int MiniMaxBlocks = 600;                  // [Chip] mini_max_blocks (0.42.3)
         const float CaseFloorY = -0.125f, FrameY = 0.002f;     // models_v2: CHIP_FLOOR (the glass's pivot), CHIP_FRAME_Y (posts + top frame)
         const int HiddenLayer = 31; const float ViewHoldTime = 0.8f;
         static TypeIndex tiLayer, tiPCD; static EntityQuery qMine; static bool decoOk, decoFailed; static int lookFrame = -1; static bool lookHeld;
@@ -868,6 +905,22 @@ namespace CrapMechanics
             }
             return t0;
         }
+        /// <summary>0.40.0: the Wrench's label of a miniature setting that left the model (i = 2..8, ActSuffix).</summary>
+        internal static string WrenchText(int i, float v)
+        {
+            switch (i)
+            {
+                case 2: return T("SC_Chip_Yaw", "Miniature yaw: {0}°").Replace("{0}", Signed(Angle(v)));
+                case 3: return T("SC_Chip_Pitch", "Miniature pitch: {0}°").Replace("{0}", Signed(Angle(v)));
+                case 4: return T("SC_Chip_Roll", "Miniature roll: {0}°").Replace("{0}", Signed(Angle(v)));
+                case 5: return T("SC_Chip_PosX", "Miniature X: {0} cm").Replace("{0}", Signed(Cm(v)));
+                case 6: return T("SC_Chip_PosY", "Miniature Y: {0} cm").Replace("{0}", Signed(Cm(v)));
+                case 7: return T("SC_Chip_PosZ", "Miniature Z: {0} cm").Replace("{0}", Signed(Cm(v)));
+                default: return T("SC_Chip_Scale", "Miniature scale: {0}%").Replace("{0}", Math.Round(Scale(v) * 100f).ToString());
+            }
+        }
+        internal static string SuffixOf(int i) => ActSuffix[i];
+        internal static float DefaultOf(int i) => ActDefault[i];
         static int Angle(float v) => (int)Math.Round((Clamp01(v) - 0.5f) * 24f) * 15;            // -180..180 in 15 degree steps, 0.5 = 0
         static int Cm(float v) => (int)Math.Round((Clamp01(v) - 0.5f) * 40f);                     // -20..20 cm, 0.5 = 0
         static float Scale(float v) { float lo = Math.Min(ScaleMin, ScaleMax), hi = Math.Max(ScaleMin, ScaleMax); return lo + (float)Math.Round(Clamp01(v) * (hi - lo) / 0.05f) * 0.05f; }
@@ -876,7 +929,7 @@ namespace CrapMechanics
         /// <summary>The value of one of the chip's controls (saved with the block like the other knobs of the mod), or its default.</summary>
         static float ActRead(EntityManager em, Entity chip, Entity act, int i)
         {
-            float v = JointSystem.ActValue(em, act); if (float.IsNaN(v)) return ActDefault[i];
+            float v = JointSystem.ActValue(em, act); if (float.IsNaN(v)) return Knobs.StoredOr(em, chip, ActSuffix[i], ActDefault[i]);   // 0.40.0: a knob that left the model = the Wrench's value
             return Knobs.Persist(em, act, chip, v, ActSuffix[i]);
         }
         /// <summary>Flight: is the chip's LOGIC switch on (on when the switch is not found: older bundle).</summary>
@@ -910,7 +963,15 @@ namespace CrapMechanics
             bool cabled = view == 2 && Cabled(em, m.chip);
             int eff = view == 2 && (logic || cabled) ? 1 : view;
             if (view != m.view) { m.view = view; m.force = true; ModLog.Info("circuit chip " + m.chip.Index + ": VIEW " + (view == 0 ? "normal" : view == 1 ? "base only" : "miniature only" + (eff != 2 ? " (shows the base: " + (logic ? "the LOGIC is on" : "a cable is on a port") + ")" : ""))); }
-            // the tooltips
+            // 0.42.3 (performance): the nine tooltips were built (nine lookups in the game's texts) and compared on every frame for every
+            // chip; now only when a value or a control's entity changed. The pose the same, by number instead of by text.
+            long poseK = ((((((yaw + 180) * 400L + (pitch + 180)) * 400L + (roll + 180)) * 100L + (px + 50)) * 100L + (py + 50)) * 100L + (pz + 50)) * 2000L + (long)Math.Round(sc * 100f);
+            long hintK = poseK * 18L + (logic ? 9 : 0) + view * 3 + eff;
+            bool hintsDue = hintK != m.hintKey;
+            if (!hintsDue) for (int i = 0; i < 9; i++) { var a0 = m.acts[i]; if (!Ecs.IsNull(a0) && Ecs.K(a0) != m.hinted[i]) { hintsDue = true; break; } }
+            if (hintsDue)
+            {
+                m.hintKey = hintK;
             string[] t = {
                 logic ? T("SC_Chip_LogicOn", "Logic: ON (the circuit runs in flight)") : T("SC_Chip_LogicOff", "Logic: OFF (only the miniature)"),
                 view == 0 ? T("SC_Chip_View0", "View: normal") : view == 1 ? T("SC_Chip_View1", "View: base and ports only")
@@ -925,9 +986,9 @@ namespace CrapMechanics
                 if (t[i] == m.hints[i] && k == m.hinted[i]) continue;
                 Knobs.Hint(em, a, t[i]); m.hints[i] = t[i]; m.hinted[i] = k;
             }
+            }
             // the miniature's pose
-            string pose = yaw + "|" + pitch + "|" + roll + "|" + px + "|" + py + "|" + pz + "|" + sc.ToString("F2");
-            if (pose != m.pose) { m.pose = pose; Pose(em, m, yaw, pitch, roll, new float3 { x = px / 100f, y = py / 100f, z = pz / 100f }, sc); }
+            if (poseK != m.poseKey) { m.poseKey = poseK; Pose(em, m, yaw, pitch, roll, new float3 { x = px / 100f, y = py / 100f, z = pz / 100f }, sc); }
             Hide(em, m, eff);
         }
         static quaternion Axis(float3 ax, float deg) { float r = deg * (float)Math.PI / 180f, sn = (float)Math.Sin(r / 2), cs = (float)Math.Cos(r / 2); return new quaternion { value = new float4 { x = ax.x * sn, y = ax.y * sn, z = ax.z * sn, w = cs } }; }
@@ -999,6 +1060,8 @@ namespace CrapMechanics
             }
             MiniVisible(em, m, !gameHidden);
             if (eff == 0 && m.hid.Count == 0 && !stuck) return;
+            // 0.42.3 (performance): the chip's own pieces were walked every frame while the VIEW was not normal; now when the VIEW changes and twice a second
+            m.tHide += UnityEngine.Time.unscaledDeltaTime; if (eff == m.lastEff && !stuck && m.tHide < 0.5f) return; m.tHide = 0f; m.lastEff = eff;
             var group = Ecs.Has(em, m.chip, tiLEG) ? Ecs.BufferEntities(em, m.chip, tiLEG) : new Entity[0];
             foreach (var c in group)
             {

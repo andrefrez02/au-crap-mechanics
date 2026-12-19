@@ -6,6 +6,7 @@ import hashlib, math, os, sys, uuid
 
 G = "06dd3d5416bf43ea368cc39ff96e6d5a"          # the game's scripts assembly
 S_EPC, S_AREA, S_REND, S_COL = 807379410, -692492370, -2059388358, 2100049158
+S_INVTOOL = 2029667975        # 0.39.0: EPC_SCInventoryTool (the game's welder / paint rollers)
 S_COL_CONVEX = -1838397108   # DOTSColliderConvex (_mesh set by the plugin in configure)
 S_PIPE = -906939338           # EPC_SCPipe: EPC + _fuelCapacity/_fuelStabilityThreshold/_fuelStabilitySpeed (the game connects it to the pipes)
 S_TANK = -1613879900        # EPC_SCTank (only to check the game's tank YAML)
@@ -452,7 +453,9 @@ def blocks():
     # cheek): the plugin counts the Bearing's own from the end of the list and skips the first two (SlipRings.ArmPorts). Arm knobs on the
     # +X cheek (0..90 degrees, default 45). The arm (extras "Arm" + paintable "ArmPaint", the last two) has no collider: two boxes, the
     # base and the yoke, both inside what the swinging load never reaches.
-    ARM_PORTS = [((-0.1875, _mv.ARM_PORT_Y, 0.0625), 1, 0), ((-0.1875, _mv.ARM_PORT_Y, -0.0625), 1, 1)]
+    # 0.41.0 (Andre: "I don't want the upper row on any block"): the arm's input and angle output move down to the base, +X face, the two middle
+    # cells of the bottom row (free since the SPEED and SPRING knobs left the model). Same order in the list (an older ship's cables there come loose)
+    ARM_PORTS = [((0.1875, -0.1875, 0.0625), 0, 0), ((0.1875, -0.1875, -0.0625), 0, 1)]
     KNOB_ARM = {"KnobArmMax": ("knob", (-150, 0, 0), (150, 0, 0), (0.028, 0, 0.5, (0.007, 0, 0))),
                 "KnobArmMin": ("knob", (-150, 0, 0), (150, 0, 0), (0.028, 0, 0.5, (0.007, 0, 0)))}
     abt = _mv.ARM_BASE_TOP
@@ -464,8 +467,10 @@ def blocks():
     # 0.38.20: Arm Bearing 3-Axis (models_v2.arm3_bearing). Ports: the stem's four FIRST (0 forward/back input, 1 its angle output on -X;
     # 2 sideways input, 3 its angle output on -Z — upper row y -0.0625), then the Bearing's own in the Bearing's order. Knobs: forward/back
     # on +X (turn in X), right/left on +Z (turn in Z), 0..60 degrees (default 0.5 = 30). Collider: the base only (the stem has none).
-    ARM3_PORTS = [((-0.1875, _mv.ARM3_ROW2, 0.0625), 1, 0), ((-0.1875, _mv.ARM3_ROW2, -0.0625), 1, 1),
-                  ((-0.0625, _mv.ARM3_ROW2, -0.1875), 5, 0), ((0.0625, _mv.ARM3_ROW2, -0.1875), 5, 1)]
+    # 0.41.0 (Andre: "the 3-axis base without its upper row"): the base is the Bearing's height now; the stem's forward/back input + output on the
+    # +X face (bottom row, middle cells) and the sideways input + output underneath, in the two free cells by the +Z edge (facing down)
+    ARM3_PORTS = [((0.1875, -0.1875, 0.0625), 0, 0), ((0.1875, -0.1875, -0.0625), 0, 1),
+                  ((-0.0625, -0.1875, 0.1875), 3, 0), ((0.0625, -0.1875, 0.1875), 3, 1)]
     KNOB_ARM3 = {"KnobArmMax": ("knob", (-150, 0, 0), (150, 0, 0), (0.028, 0, 0.5, (0.007, 0, 0))),
                  "KnobArmMin": ("knob", (-150, 0, 0), (150, 0, 0), (0.028, 0, 0.5, (0.007, 0, 0))),
                  "KnobArm2Max": ("knob", (0, 0, -150), (0, 0, 150), (0.028, 0, 0.5, (0, 0, 0.007))),
@@ -627,6 +632,9 @@ def blocks():
     # 0.38.21: Rail Wheel (models_v2.rail_wheel): 0.5 m cube, glue on the inner face (-Y) only, colliders = its three cylinders (HULL_OVERRIDE)
     fw = dict(faces_((0.5, 0.5, 0.5)))
     r["SC_WheelRail"] = prefab("SC_WheelRail", (0.5, 0.5, 0.5), 12, [(0, fw["-Y"])], [])
+    # 0.39.0: the Wrench — an inventory TOOL (EPC_SCInventoryTool, like the welder and the paint rollers): no colliders, no glue, tool type 40
+    # (the game ignores types above 22; the plugin's Wrench.cs reads it in the garage hand). Tools tab (8) + Mechanics (512).
+    r["SC_Wrench"] = prefab("SC_Wrench", (0.25, 0.125, 0.625), 0, [], [], collider=False, script=S_INVTOOL, root_extra="  _inventoryToolType: %d\n" % 40, categories=8 | 512, default_color=7).replace("_availableAmount: 500", "_availableAmount: 1000000", 1)   # orange; like the welder
     # 0.31.28 Rubber Seal (Andre, 22/11), redone: the sizes of the game's pipes (normal: 0.25 x 0.25 x 1 / 0.5 / 0.25, length along Z, pivot at
     # the centre — _bounds and _uiPreviewBounds = SC_PipeFull/Half/Quarter) and of the MicroFrames (mini: 0.125 x 0.125 x 0.5 / 0.25 / 0.125 =
     # SC_MFA1x4/1x2/1x1); corners = a 0.25 / 0.125 cube. The garage places by _bounds on the 0.125 grid (GarageTransform: min corner of the
@@ -703,6 +711,11 @@ def blocks():
     r["SC_PhoneDock"] = prefab("SC_PhoneDock", (0.25, 0.25, 0.25), 1.5, [(0, [(x1, -0.125, z0), (x0, -0.125, z0), (x0, -0.125, z1), (x1, -0.125, z1)])], [],
                                levers={"phone": ("switch", (0, 0, 0), (0, 0, 0), mv.dock_click_box() + (0,))}, names={"phone": "Actionable Toggle Phone"},
                                box_collider=[((0, -0.115, 0), (0.2, 0.02, 0.2)), ((0, -0.045, 0.06), (0.1, 0.13, 0.04))], default_color=3, categories=514)
+    # 0.39.1: Wrench Rack — 0.25 x 0.125 x 0.75 plate, glues by its bottom face; the Wrench on it is a game toggle (like the dock's phone),
+    # taken with a tap of E in flight (Phone.cs / Hotbar.cs). Colliders: the plate + a slab over the Wrench (its click box stays above both).
+    r["SC_WrenchRack"] = prefab("SC_WrenchRack", (0.25, 0.125, 0.75), 2.0, [(0, [(0.125, -0.0625, -0.375), (-0.125, -0.0625, -0.375), (-0.125, -0.0625, 0.375), (0.125, -0.0625, 0.375)])], [],
+                               levers={"wrench": ("switch", (0, 0, 0), (0, 0, 0), ((0, 0.004, 0.0175), (0, 0, 0), (0.21, 0.05, 0.62), 0))}, names={"wrench": "Actionable Toggle Wrench"},
+                               box_collider=[((0, -0.0565, 0), (0.23, 0.012, 0.72))], default_color=3, categories=514)
     return r
 
 
@@ -1362,7 +1375,7 @@ if __name__ == "__main__":
         meta = os.path.join(folder, name + ".prefab.meta")
         if not os.path.exists(meta):
             # 0.32.0: the new blocks get a GUID from the name too (deterministic); the older ones already have their .meta
-            g = hashlib.md5(("crapmechanics|prefab|" + name).encode()).hexdigest() if name.endswith(" M") or name in ("SC_RemoteComputer", "SC_PhoneDock", "SC_BearingRing", "SC_PilotSeat", "SC_Gyroscope", "SC_ReactionWheel", "SC_Suspension", "SC_Stabilizer", "SC_BearingArm", "SC_MiniStabilizer", "SC_BearingArm3", "SC_WheelRail") or name.startswith(("SC_RubberTile", "SC_RubberRamp", "SC_RubberBlock", "SC_CircuitChip", "SC_ChipPin")) else uuid.uuid4().hex
+            g = hashlib.md5(("crapmechanics|prefab|" + name).encode()).hexdigest() if name.endswith(" M") or name in ("SC_RemoteComputer", "SC_PhoneDock", "SC_BearingRing", "SC_PilotSeat", "SC_Gyroscope", "SC_ReactionWheel", "SC_Suspension", "SC_Stabilizer", "SC_BearingArm", "SC_MiniStabilizer", "SC_BearingArm3", "SC_WheelRail", "SC_Wrench", "SC_WrenchRack") or name.startswith(("SC_RubberTile", "SC_RubberRamp", "SC_RubberBlock", "SC_CircuitChip", "SC_ChipPin")) else uuid.uuid4().hex
             with open(meta, "w", newline="\n") as f:
                 f.write("fileFormatVersion: 2\nguid: %s\nPrefabImporter:\n  externalObjects: {}\n  userData: \n  assetBundleName: \n  assetBundleVariant: \n" % g)
         print(name, len(txt), "bytes")

@@ -356,9 +356,14 @@ def port_lid(m, axis_v, sign, at=(0.0, 0.0, 0.0)):
     m.cylinder(axis_v, c, 0.056, 0.004, MEDIUM, n=8, rot0=math.pi / 8, chamfer=0.0006)
     t = list(at); t[axis_v] += sign * 0.0008
     screw_hole(m, t, axis_v, sign, 0.013)
+# 0.40.0 (Andre: "the blocks with more than 4 knobs and switches, where the model suffered to fit them: those leave the model, the Wrench
+# has them; one switch, one knob stays, that is still vanilla"): suffixes of the controls NOT drawn on the model being built (set per block in
+# models(); the helpers below then draw nothing and give None, which models() drops). Their values live on in knobs.txt under the same keys.
+DROP = set()
 def switch_side(c, pos, axis_v, scl=1.0, sfx="SwitchIn"):
     """0.33.0: switch_panel on a +-X face (axis_v = +1 face +X / -1 face -X): the rod is modeled along X (out of the face) and the prefab
     tilts it in Z — down = off, up = on."""
+    if sfx in DROP: return None   # 0.40.0: this control left the model (the Wrench has it)
     x, y, z = pos
     lu, lv = 0.055 * scl, 0.034 * scl
     c.box(*sorted((x - axis_v * 0.004 * scl, x + axis_v * 0.0008)), y - lv / 2, y + lv / 2, z - lu / 2, z + lu / 2, DARK)
@@ -370,6 +375,7 @@ def switch_side(c, pos, axis_v, scl=1.0, sfx="SwitchIn"):
 def knob_side(c, pos, axis_v, r=0.02, h=0.016, sfx="KnobMin"):
     """0.32.0: knob_panel on a +-X face (axis_v = +1 face +X / -1 face -X). The game turns it in X (_rotationMin (-150,0,0) / _rotationMax
     (150,0,0)); the pointer line is up (+Y) in the middle of the travel, like knob_panel's."""
+    if sfx in DROP: return None   # 0.40.0: this control left the model (the Wrench has it)
     x, y, z = pos
     c.ring(0, (x + axis_v * 0.0008, y, z), r + 0.004, r + 0.011, 0.0016, DARK, n=16)
     knob = Mesh()
@@ -383,6 +389,7 @@ def knob_panel(c, pos, axis_v, n_marks=0, r=0.02, h=0.016, sfx="Knob"):
     (lerp from _rotationMin to _rotationMax), so the rest rotation (90,0,0) was discarded and the knob had its axis in +Y, inside
     the block. Now the mesh is already modeled along Z (out of the panel) and the game turns it in Z: _rotationMin (0,0,-150) /
     _rotationMax (0,0,150) (gen_prefabs), without a rest rotation."""
+    if sfx in DROP: return None   # 0.40.0: this control left the model (the Wrench has it)
     x, y, z = pos
     c.ring(2, (x, y, z + axis_v * 0.0008), r + 0.004, r + 0.011, 0.0016, DARK, n=16)
     knob = Mesh()
@@ -394,6 +401,7 @@ def switch_panel(c, pos, axis_v, scl=1.0, sfx="Switch"):
     """0.23.0: two-position switch on a vertical panel (axis = +1 panel +Z / -1 panel -Z). It's the game's ActionableToggle — the
     same as the Datameter's Input Switch and the mini thruster's reverse button: the game writes the rod's pose (_buttonTransformOn/Off),
     so the rod is modeled along Z (out of the panel) and the prefab tilts it in X."""
+    if sfx in DROP: return None   # 0.40.0: this control left the model (the Wrench has it)
     x, y, z = pos
     lu, lv = 0.055 * scl, 0.034 * scl
     c.box(x - lu / 2, x + lu / 2, y - lv / 2, y + lv / 2, z - axis_v * 0.004 * scl, z + axis_v * 0.0008, DARK)
@@ -561,6 +569,8 @@ def arm_bearing(ports=None):
     if rec_xn: side_mx = rec_xn + [centered_recess(-0.16, BEARING_SPRING_Z, 0.09, 0.09, 0.006, PAINT, DARK)]   # 0.38.19: the input switch's panel (the SPRING knob took its place on +X)
     sy_ = BEARING_SPEED_Y[s]
     side_px = [centered_recess(sy_, 0, 0.09, 0.32, 0.006, PAINT, DARK, [centered_recess(sy_, z, 0.05, 0.02, 0.012, BLACK, DARK) for z in (-0.135, 0.135)])]
+    rec_xp = ports_on_face(c, base_ports, 0, 1, h)   # 0.41.0: the arm's ports moved down to the +X face
+    if rec_xp: side_px = rec_xp
     p.chamfered_box(-h, h, -h, ARM_BASE_TOP, -h, h, PAINT, top=0.005, base=0.006, vert=0.015,
                       recesses={"-y": rec_y, "+x": side_px, "-x": side_mx,
                                 "+z": rec_zp + [centered_recess(BEARING_PANEL_S[s][0], -0.16, BEARING_PANEL_S[s][1], 0.09, 0.006, PAINT, DARK)],
@@ -570,7 +580,7 @@ def arm_bearing(ports=None):
     rec_arm = ports_on_face(c, arm_ports, 0, -1, -h)
     p.chamfered_box(-h, -xi, ARM_BASE_TOP - 0.001, yt, -zc, zc, PAINT, top=0.035, base=0.0, vert=0.012, recesses={"-x": rec_arm})
     p.chamfered_box(xi, h, ARM_BASE_TOP - 0.001, yt, -zc, zc, PAINT, top=0.035, base=0.0, vert=0.012,
-                    recesses={"+x": [centered_recess(ARM_KNOB_Y, 0, 0.075, 0.2, 0.006, PAINT, DARK)]})
+                    recesses={"+x": [centered_recess(ARM_KNOB_Y, 0, 0.075, 0.2, 0.006, PAINT, DARK)] if "KnobArmMax" not in DROP else []})
     c.chamfered_box(-xi, xi, ARM_BASE_TOP - 0.001, ARM_PIVOT_Y - 0.062, -0.085, 0.085, DARK, top=0.012, base=0.0, vert=0.01)       # pedestal under the hub
     for zz in (-0.17, 0.17):                                                                                          # two rails on the base's top
         c.chamfered_box(-0.2, 0.2, ARM_BASE_TOP - 0.001, ARM_BASE_TOP + 0.012, zz - 0.02, zz + 0.02, BODY, top=0.004, base=0.0, vert=0.004)
@@ -639,7 +649,7 @@ def arm_bearing(ports=None):
 # -X the forward/back input (z +) and its angle output (z -), -Z the sideways input (x -) and its output (x +), +X the FORWARD (z +) and
 # BACK (z -) knobs, +Z the RIGHT (x +) and LEFT (x -) knobs. On top a cup with the ball; the stem rises from the ball (two extras at the
 # pivot, the last two, turned by the plugin about X and Z).
-ARM3_BASE_TOP = 0.0
+ARM3_BASE_TOP = -0.08   # 0.41.0: the Bearing's height (was 0: a second row for the stem's ports and knobs)
 ARM3_PIVOT_Y = 0.0
 ARM3_ROW2 = -0.0625
 ARM3_BALL_R = 0.072
@@ -649,21 +659,19 @@ def arm3_bearing(ports=None):
     base_ports = [q for q in (ports or []) if q[0][1] < -0.1]
     arm_ports = [q for q in (ports or []) if q[0][1] > -0.1]
     allp = base_ports + arm_ports
-    rec_y = ports_on_face(c, base_ports, 1, -1, -h)
+    rec_y = ports_on_face(c, allp, 1, -1, -h)
     rec_zn = ports_on_face(c, allp, 2, -1, -h)
     rec_zp = ports_on_face(c, allp, 2, 1, h)
     rec_xn = ports_on_face(c, allp, 0, -1, -h)
     sy_ = BEARING_SPEED_Y[s]; y2 = ARM3_ROW2
-    side_px = [centered_recess(sy_, 0, 0.09, 0.32, 0.006, PAINT, DARK, [centered_recess(sy_, z, 0.05, 0.02, 0.012, BLACK, DARK) for z in (-0.135, 0.135)]),
-               centered_recess(y2, 0, 0.075, 0.2, 0.006, PAINT, DARK)]
+    side_px = ports_on_face(c, allp, 0, 1, h)   # 0.41.0: the stem's forward/back ports
     side_mx = rec_xn + [centered_recess(-0.16, BEARING_SPRING_Z, 0.09, 0.09, 0.006, PAINT, DARK)]
     p.chamfered_box(-h, h, -h, ARM3_BASE_TOP, -h, h, PAINT, top=0.01, base=0.006, vert=0.015,
                       recesses={"-y": rec_y, "+x": side_px, "-x": side_mx,
-                                "+z": rec_zp + [centered_recess(BEARING_PANEL_S[s][0], -0.16, BEARING_PANEL_S[s][1], 0.09, 0.006, PAINT, DARK),
-                                                centered_recess(0, y2, 0.2, 0.075, 0.006, PAINT, DARK)],
+                                "+z": rec_zp + [centered_recess(BEARING_PANEL_S[s][0], -0.16, BEARING_PANEL_S[s][1], 0.09, 0.006, PAINT, DARK)],
                                 "-z": rec_zn})
     # the cup (still, on the base) and the coil around it
-    c.lathe([(0.105, ARM3_BASE_TOP - 0.001), (0.13, ARM3_BASE_TOP + 0.004), (0.12, ARM3_BASE_TOP + 0.028), (0.085, ARM3_BASE_TOP + 0.038)], 1, (0, 0, 0), DARK, n=24)
+    c.lathe([(0.105, ARM3_BASE_TOP - 0.001), (0.13, ARM3_BASE_TOP + 0.004), (0.12, ARM3_BASE_TOP + 0.04), (0.075, ARM3_BASE_TOP + 0.052)], 1, (0, 0, 0), DARK, n=24)   # 0.41.0: taller (the ball stays at the block's centre)
     c.ring(1, (0, ARM3_BASE_TOP + 0.002, 0), 0.13, 0.17, 0.004, MEDIUM, n=24, chamfer=0.001)
     for i in range(8):
         a = math.pi / 8 + i * math.pi / 4
@@ -720,7 +728,7 @@ def arm3_bearing(ports=None):
     extras_.append(("Arm", am2, (0.0, ARM3_PIVOT_Y + ARM_VIS_Y, 0.0), (1, 1, 1)))
     extras_.append(("ArmPaint", ap2, (0.0, ARM3_PIVOT_Y + ARM_VIS_Y, 0.0), (1, 1, 1)))
     return c, p, extras_
-ARM3_COIL_Y = 0.017   # 0.38.20: the 3-Axis coil, around the cup (the plugin's BearingCoil looks for it at this height too)
+ARM3_COIL_Y = ARM3_BASE_TOP + 0.017   # 0.41.0 (was 0.017)   # 0.38.20: the 3-Axis coil, around the cup (the plugin's BearingCoil looks for it at this height too)
 
 def spin_arrows(c, r, y, n=3, arc=50, wid=0.009, color=LIGHT):
     """0.12.14 (Andre: "make the servo/bearing thing visual"): discreet little arrows on the side of the top disc, in the direction
@@ -1740,6 +1748,73 @@ def rail_wheel():
         a = math.pi / 4 + i * math.pi / 2
         screw_hole(c, (0.03 * math.cos(a), h, 0.03 * math.sin(a)), 1, 1, 0.007)
     return c, p
+# 0.39.0: the WRENCH (an inventory tool: Wrench.cs) — lying flat, along Z, inside 0.25 x 0.125 x 0.625. Open-end jaw at +Z, ring end at -Z,
+# a rubber grip in the middle (paintable, the mod's orange by default).
+def _prism(m, poly, y0, y1, color):
+    """Convex polygon (x, z) pairs, counter-clockwise seen from +Y, extruded from y0 to y1."""
+    P0 = [np.array([x, y0, z]) for x, z in poly]; P1 = [np.array([x, y1, z]) for x, z in poly]
+    n = len(poly); c0 = sum(P0) / n; c1 = sum(P1) / n; ctr = (c0 + c1) / 2
+    for k in range(1, n - 1):
+        m.tri(P1[0], P1[k + 1], P1[k], color, nrm=np.array([0, 1.0, 0]))
+        m.tri(P0[0], P0[k], P0[k + 1], color, nrm=np.array([0, -1.0, 0]))
+    for k in range(n):
+        j = (k + 1) % n; m.quad_(P0[k], P0[j], P1[j], P1[k], color, center=ctr)
+# 0.42.0 (Andre: "improve the wrench's model"): a real combination wrench — an open end with flat parallel jaws turned 15 degrees, a ring
+# end with a 12-point star inside, a flat shank with raised edges (a channel down the middle), tapered necks, and a rubber grip with
+# raised bands and collars (paintable: the rack's copy is orange). Length along Z, flat in XZ, 0.65 m.
+STEEL, STEEL_DARK, STEEL_EDGE = (176, 178, 182, 54), (128, 130, 134, 54), (205, 207, 210, 54)
+def wrench():
+    c, p = Mesh(), Mesh()
+    t, ts = 0.022, 0.016                                     # head and shank thickness
+    # shank with raised edges
+    c.chamfered_box(-0.02, 0.02, -ts / 2, ts / 2, -0.205, 0.17, STEEL_DARK, c=0.003)
+    for sx in (-1, 1):
+        x0, x1 = sorted((sx * 0.0135, sx * 0.0225))
+        c.chamfered_box(x0, x1, -ts / 2 - 0.0025, ts / 2 + 0.0025, -0.2, 0.165, STEEL, c=0.002)
+    # tapered necks
+    _prism(c, [(-0.0225, 0.15), (0.0225, 0.15), (0.05, 0.205), (-0.05, 0.205)], -t / 2, t / 2, STEEL)
+    _prism(c, [(-0.034, -0.226), (0.034, -0.226), (0.0225, -0.18), (-0.0225, -0.18)], -t / 2, t / 2, STEEL)
+    # open end: jaws 0.068 apart (flat and parallel), turned 15 degrees
+    h = Mesh(); w2, ro = 0.034, 0.085
+    h.arc(1, (0, 0, 0), w2, ro, t, math.radians(90), math.radians(270), STEEL, n=20)
+    for sx in (-1, 1):
+        pr = [(w2, 0.0), (ro, 0.0), (ro * math.sin(math.radians(70)), ro * math.cos(math.radians(70))),
+              (ro * math.sin(math.radians(55)), ro * math.cos(math.radians(55))), (0.052, 0.061), (w2, 0.056)]
+        _prism(h, [(sx * x, z) for x, z in (pr if sx > 0 else pr[::-1])], -t / 2, t / 2, STEEL)
+        xa, xb = sorted((sx * w2, sx * (w2 + 0.004)))
+        h.box(xa, xb, -t / 2 - 0.0008, t / 2 + 0.0008, 0.004, 0.052, STEEL_EDGE)   # bright worn jaw faces
+    h.rotate(1, 15)
+    c.merge(h, (0, 0, 0.255))
+    # ring end with a 12-point star
+    rz, ri, re = -0.272, 0.034, 0.06
+    c.ring(1, (0, 0, rz), ri, re, t, STEEL, n=36, chamfer=0.004)
+    for k in range(12):
+        a0, a1 = 2 * math.pi * k / 12, 2 * math.pi * (k + 1) / 12; am = (a0 + a1) / 2
+        q0 = (ri * 1.002 * math.sin(a0), rz + ri * 1.002 * math.cos(a0)); q1 = (ri * 1.002 * math.sin(a1), rz + ri * 1.002 * math.cos(a1))
+        tip = (0.0275 * math.sin(am), rz + 0.0275 * math.cos(am))
+        _prism(c, [q1, q0, tip], -t / 2 + 0.0015, t / 2 - 0.0015, STEEL_DARK)
+    # rubber grip: sleeve, raised bands, collars
+    p.chamfered_box(-0.027, 0.027, -0.0135, 0.0135, -0.13, 0.09, PAINT, c=0.006)
+    for z in (-0.1, -0.07, -0.04, -0.01, 0.02, 0.05):
+        p.chamfered_box(-0.0285, 0.0285, -0.015, 0.015, z - 0.005, z + 0.005, PAINT, c=0.004)
+    for z0, z1 in ((-0.142, -0.124), (0.084, 0.102)):
+        p.chamfered_box(-0.0305, 0.0305, -0.017, 0.017, z0, z1, PAINT, c=0.005)
+    return c, p
+# 0.39.1: the WRENCH RACK (Andre: "I want to put the wrench inside the ship to use it in the simulation like the phone") — a plate with two
+# clips and the Wrench lying on it; the Wrench is the rack's toggle (like the Phone Dock's phone): a tap of E in flight takes it.
+WRACK_PIVOT = (0.0, -0.029, 0.0)
+def wrench_rack():
+    c, p = Mesh(), Mesh()
+    p.chamfered_box(-0.115, 0.115, -0.0625, -0.0505, -0.36, 0.36, PAINT, top=0.004, base=0.002, vert=0.01)          # plate
+    for z in (-0.13, 0.115):
+        for x in (-0.05, 0.05): c.box(x - 0.006, x + 0.006, -0.0505, -0.012, z - 0.012, z + 0.012, DARK)          # clip posts
+    for k in range(4):
+        x, z = (0.09 if k % 2 else -0.09), (0.33 if k < 2 else -0.33)
+        screw_hole(c, (x, -0.0505, z), 1, 1, 0.006)
+    wb, wp = wrench()
+    w = Mesh(); w.merge(wb)
+    for a_, b_, c_, _ in wp.tris: w.tris.append((a_, b_, c_, (226, 118, 28, 54)))   # the grip in the mod's orange (a toggle is not paintable)
+    return c, p, [("wrench", w, WRACK_PIVOT, (1, 1, 1), (0, 0, 0))]
 def _rail_hull():
     hs = []
     h = RAIL_H; yf = h - RAIL_FLANGE_T
@@ -2545,11 +2620,21 @@ def models(ports_per_block):
     r["SC_Piston"] = piston(3, P("SC_Piston"), guide=True); r["SC_MiniPiston"] = piston(2, P("SC_MiniPiston"), s=0.5, guide=True)   # 0.20.0: single piston (up to 8 m) + mini (up to 4 m)
     r["SC_SlipRing"] = slip_ring(P("SC_SlipRing"), 0.5); r["SC_MiniSlipRing"] = slip_ring(P("SC_MiniSlipRing"), 0.25)   # 0.22.4: 4x1x4 / 2x1x2 plates
     r["SC_PistonEnd"] = piston_end(0.5); r["SC_MiniPistonEnd"] = piston_end(0.25)   # 0.22.4: Piston End as a plate (the cube SC_PistaoPonta stays for old BPs)
-    r["SC_Bearing"] = bearing(P("SC_Bearing"), spring=True); r["SC_GyroBearing"] = bearing(P("SC_GyroBearing"), spin=True, spring=True)   # 0.19.14
-    r["SC_MiniBearing"] = bearing(P("SC_MiniBearing"), s=0.5); r["SC_MiniGyroBearing"] = bearing(P("SC_MiniGyroBearing"), spin=True, s=0.5)   # 0.20.0
-    r["SC_BearingRing"] = bearing(P("SC_BearingRing"), ring=True, spring=True)   # 0.31.36: Bearing with Slip Ring (the ring plate is two extras; the plugin turns them)
-    r["SC_BearingArm3"] = arm3_bearing(P("SC_BearingArm3"))   # 0.38.20: Arm Bearing 3-Axis (ball; the stem is two extras turned about X and Z)
-    r["SC_BearingArm"] = arm_bearing(P("SC_BearingArm"))   # 0.36.0: Arm Bearing (the arm is two extras; ArmBearing.cs turns them)
+    # 0.40.0: the controls that left the models (Andre's form, E1-E4): the Bearings keep MAX and MIN; the Minis their MAX and the side input's
+    # switch; the Arm Bearings also lose their lean knobs; the Circuit Chip keeps LOGIC and VIEW
+    def drop(sfxs, fn):
+        global DROP
+        DROP = set(sfxs)
+        try: m = fn()
+        finally: DROP = set()
+        return (m[0], m[1], [e for e in m[2] if e is not None]) + tuple(m[3:]) if len(m) > 2 else m
+    BIG = ("Switch", "SwitchIn", "KnobSpeed", "KnobSpring")
+    r["SC_Bearing"] = drop(BIG, lambda: bearing(P("SC_Bearing"), spring=True)); r["SC_GyroBearing"] = drop(BIG, lambda: bearing(P("SC_GyroBearing"), spin=True, spring=True))   # 0.19.14
+    r["SC_MiniBearing"] = drop(("Switch", "KnobMin", "KnobSpeed"), lambda: bearing(P("SC_MiniBearing"), s=0.5)); r["SC_MiniGyroBearing"] = drop(("Switch", "KnobMin", "KnobSpeed"), lambda: bearing(P("SC_MiniGyroBearing"), spin=True, s=0.5))   # 0.20.0
+    r["SC_BearingRing"] = drop(BIG, lambda: bearing(P("SC_BearingRing"), ring=True, spring=True))   # 0.31.36: Bearing with Slip Ring (the ring plate is two extras; the plugin turns them)
+    ARMK = ("KnobArmMax", "KnobArmMin", "KnobArm2Max", "KnobArm2Min")
+    r["SC_BearingArm3"] = drop(BIG + ARMK, lambda: arm3_bearing(P("SC_BearingArm3")))   # 0.38.20: Arm Bearing 3-Axis (ball; the stem is two extras turned about X and Z)
+    r["SC_BearingArm"] = drop(BIG + ARMK, lambda: arm_bearing(P("SC_BearingArm")))   # 0.36.0: Arm Bearing (the arm is two extras; ArmBearing.cs turns them)
     for sfx, (be, bc) in MOTORS.items():
         r["SC_Motor" + sfx] = motor(be, False, P("SC_Motor" + sfx)); r["SC_MotorFuel" + sfx] = motor(bc, True, P("SC_MotorFuel" + sfx))
     r["SC_Recoupler"] = recoupler(P("SC_Recoupler")); r["SC_Beacon"] = beacon(P("SC_Beacon"))
@@ -2566,9 +2651,11 @@ def models(ports_per_block):
     r["SC_SolarPanelMini"] = mini_solar([((SOLAR_PORT_X, 0.0, -0.1875), 5, 2), ((SOLAR_PORT_X, 0.0, 0.1875), 4, 2)])   # 0.19.0; 0.22.5: a model of our own
     for name, (d, off) in WHEELS.items(): r[name] = wheel(d, off)
     r["SC_WheelRail"] = rail_wheel()   # 0.38.21
+    r["SC_Wrench"] = wrench()   # 0.39.0
+    r["SC_WrenchRack"] = wrench_rack()   # 0.39.1
     for name, s, w in SEALS: r[name] = rubber_seal(s, w)   # 0.31.28
     for name, b, ramp, _ in RUBBER: r[name] = rubber_tile(b, ramp)   # 0.37.0
-    r["SC_CircuitChip"] = circuit_chip(P("SC_CircuitChip"))   # 0.38.0
+    r["SC_CircuitChip"] = drop(("KnobYaw", "KnobPitch", "KnobRoll", "KnobX", "KnobY", "KnobZ", "KnobScale"), lambda: circuit_chip(P("SC_CircuitChip")))   # 0.38.0; 0.40.0: the miniature's 7 knobs left
     r["SC_ChipPin"] = chip_pin(False); r["SC_ChipPinPower"] = chip_pin(True)   # 0.38.3
     r["SC_RemoteComputer"] = remote_computer(P("SC_RemoteComputer")); r["SC_PhoneDock"] = phone_dock()   # 0.32.0: remote control (delivery 1)
     r["SC_RemoteComputer M"] = remote_computer(P("SC_RemoteComputer M"), mirrored=True)   # 0.31.36: mirrored version with a model of its own (gen_meshes: "<block> M")

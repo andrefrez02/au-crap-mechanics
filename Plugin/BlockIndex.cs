@@ -18,6 +18,9 @@ namespace CrapMechanics
         static readonly Dictionary<string, List<string>> byTab = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
         static readonly Dictionary<string, string> byDisplay = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
+        static readonly Dictionary<ulong, float> volume = new Dictionary<ulong, float>();
+        /// <summary>0.42.3: the block's box volume in m3 (0.125 for one not in the catalogue).</summary>
+        public static float Volume(ulong prefabHash) => volume.TryGetValue(prefabHash, out var v) ? v : 0.125f;
         /// <summary>The catalogue has been read (the Core and the texts already existed).</summary>
         public static bool Ready;
         /// <summary>0.31.12: every prefab name in the catalogue (CircuitDump turns them into hashes).</summary>
@@ -46,6 +49,8 @@ namespace CrapMechanics
                     string key = n + "_Name";
                     try { if (map.ContainsKey(key)) inf.display = map[key]; } catch (Exception) { }
                     byPrefab[n] = inf;
+                    try { var bv = epc._bounds; float vv = bv.x * bv.y * bv.z; foreach (var nn in new[] { n, n + " M" }) { ulong hh = Ecs.HashPrefab(nn); if (hh != 0 && !volume.ContainsKey(hh)) volume[hh] = vv; } } catch (Exception) { }   // 0.42.3: the miniature's biggest blocks first
+                    try { var bb = epc._bounds; BlockSettings.AddVanilla(n, inf.tabs, new Unity.Mathematics.float3 { x = bb.x, y = bb.y, z = bb.z }); } catch (Exception) { }   // 0.41.0: the Wrench on the game's blocks
                     Add(byGroup, inf.group, n);
                     foreach (var tab in inf.tabs.Split(',')) Add(byTab, tab.Trim(), n);
                     if (!string.IsNullOrEmpty(inf.display) && !byDisplay.ContainsKey(inf.display)) byDisplay[inf.display] = n;
@@ -54,7 +59,7 @@ namespace CrapMechanics
                 var groups = new List<string>();
                 foreach (var kv in byGroup) groups.Add(kv.Key + " " + kv.Value.Count);
                 groups.Sort(StringComparer.Ordinal);
-                ModLog.Info("blocks: " + byPrefab.Count + " block(s) in the catalogue; per group: " + string.Join(", ", groups));
+                ModLog.Info("blocks: " + byPrefab.Count + " block(s) in the catalogue; per group: " + string.Join(", ", groups) + "; " + BlockSettings.VanillaCount + " game block(s) for the Wrench");
                 Dump();
             }
             catch (Exception ex) { Failed = true; ModLog.Warn("blocks: catalogue not read (" + ex.Message + ") — [Bonus] extra_blocks only takes exact block names"); }

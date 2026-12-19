@@ -162,6 +162,12 @@ namespace CrapMechanics
             foreach (var kv in Knobs.Snapshot()) { var g = GuidOfKey(kv.Key); if (g != ZeroGuid && guids.Contains(g)) knobs[kv.Key] = kv.Value; }
             var names = new SortedDictionary<string, string>(StringComparer.Ordinal);
             foreach (var kv in Names.Snapshot()) { var g = GuidOfKey(kv.Key); if (g != ZeroGuid && guids.Contains(g)) names[kv.Key] = kv.Value; }
+            // 0.42.1: the values saved with this blueprint (CmBp) win over the working ones
+            if (CmBp.Read(fileBase, out var cmK, out var cmN))
+            {
+                foreach (var kv in cmK) { var g = GuidOfKey(kv.Key); if (g != ZeroGuid && guids.Contains(g)) knobs[kv.Key] = kv.Value; }
+                foreach (var kv in cmN) { var g = GuidOfKey(kv.Key); if (g != ZeroGuid && guids.Contains(g)) names[kv.Key] = kv.Value; }
+            }
             var settings = new SortedDictionary<string, string>(StringComparer.Ordinal);
             if (ExportSettingsCfg == null || ExportSettingsCfg.Value)
             {
@@ -317,6 +323,7 @@ namespace CrapMechanics
             WriteNew(Path.Combine(dir, id + ".bpmeta"), new UTF8Encoding(false).GetBytes(metaOut));
 
             int nk = Knobs.Merge(knobs), nn = Names.Merge(names);
+            try { CmBp.WriteFile(Path.Combine(dir, id + CmBp.Ext), knobs, names); } catch (Exception cx) { ModLog.Warn("share: " + id + CmBp.Ext + " not written: " + cx.Message); }   // 0.42.1
             int nSeats = 0, nSeatRefs = 0; try { WriteSeatFiles(seatsIn, map, out nSeats, out nSeatRefs); } catch (Exception sx) { ModLog.Warn("share: seat key bindings not imported: " + sx.Message); }
             int ns = 0;
             if (settings.Count > 0) { SaveProfile(id, shown, map, settings); ns = settings.Count; profiles = null; }

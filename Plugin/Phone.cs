@@ -181,6 +181,7 @@ namespace CrapMechanics
             {
                 // delivery 2: holding E on a dock that shows its phone takes it as soon as ShortPress is reached (the release then does nothing)
                 if (eUsed || !flight || !eFlight) return;
+                if (RemoteComputer.IsRack(eDock)) return;   // 0.39.0: the Wrench Rack works on a tap
                 var t = Target(em);
                 if (t.Index != eTarget.Index || t.Version != eTarget.Version) { eDownAt = -1f; return; }   // looked away while holding: cancelled
                 if (!RemoteComputer.DockHasPhone(eDock) || !Hotbar.CanTake) return;
@@ -192,6 +193,13 @@ namespace CrapMechanics
             }
             float tHeld = now - eDownAt; eDownAt = -1f;
             if (eUsed) return;
+            if (RemoteComputer.IsRack(eDock))
+            {
+                // 0.39.0: the Wrench Rack — a tap in flight takes the Wrench (or puts it back on an empty rack); nothing in the garage
+                if (!flight || (Overlay(em) & MenuMask) != 0 || !Ecs.Alive(em, eDock)) return;
+                if (RemoteComputer.DockHasPhone(eDock)) Hotbar.TakeFrom(em, eDock); else Hotbar.PutBack(em, eDock);
+                return;
+            }
             if (tHeld >= ShortPress)
             {
                 if (!longNoted) { longNoted = true; ModLog.Info("phone: long press (" + tHeld.ToString("F2") + " s) on the dock did nothing — " + (!flight ? "the phone is taken only in flight (in the garage a short tap opens the app)" : !RemoteComputer.DockHasPhone(eDock) ? "the dock is empty (a short tap puts the phone back)" : "the phone cannot be taken now (client, full hotbar or seated)")); }
