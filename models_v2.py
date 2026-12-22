@@ -284,10 +284,13 @@ def slip_ring(ports=None, w=0.5):
     p.chamfered_box(-hx, hx, -hy, hy, -hx, hx, PAINT, c=0.004, recesses=rec)
     for sy in (1, -1):
         y = sy * (hy - 0.002)   # bottom of the face's recess
-        c.cylinder(1, (0, y + sy * 0.00075, 0), 0.2 * k, 0.0015, DARK, n=16, rot0=math.pi / 16)
+        # 0.42.5 (Andre: "a bit of z-fighting at the base of the slip ring on the new models"): the dark disc's face and the tracks' faces
+        # were 0.5 mm apart — hidden while a block is glued on the ring, seen on the Arm Bearings with ring (the plate's faces show round the
+        # stem and between the cheeks). The disc is 0.5 mm thick now and the tracks / centre stand 1.5 mm on it (still flush with the plate)
+        c.cylinder(1, (0, y + sy * 0.00025, 0), 0.2 * k, 0.0005, DARK, n=16, rot0=math.pi / 16)
         for r0 in (0.065, 0.11, 0.155):
-            c.ring(1, (0, y + sy * 0.00175, 0), r0 * k, (r0 + 0.02) * k, 0.0005, LIGHT, n=16, rot0=math.pi / 16)
-        c.cylinder(1, (0, y + sy * 0.00175, 0), 0.025 * k, 0.0005, BLACK, n=8, rot0=math.pi / 8)
+            c.ring(1, (0, y + sy * 0.00125, 0), r0 * k, (r0 + 0.02) * k, 0.0015, LIGHT, n=16, rot0=math.pi / 16)
+        c.cylinder(1, (0, y + sy * 0.00125, 0), 0.025 * k, 0.0015, BLACK, n=8, rot0=math.pi / 8)
         for i in range(4):
             a = math.pi / 4 + i * math.pi / 2
             c.screw((0.185 * k * math.cos(a), y + sy * 0.00025, 0.185 * k * math.sin(a)), 1, sy, 0.008 * max(k, 0.75), 0.00175, LIGHT)
@@ -555,11 +558,20 @@ ARM_KNOB_Y = 0.0625
 ARM_VIS_Y = 0.004   # 0.37.1: where the two arm renderers sit (the plugin finds them by this height: at 0 they would be mistaken for the body); their meshes are modeled this much lower, so at rest the drawing is exact
 ARM_HEAD_R = 0.098   # 0.37.1: the head's radius (was 0.152): lying at 90 degrees it must stay above the base's top (ARM_BASE_TOP)
 ARM_CHEEK = (0.19, 0.155, 0.125)   # the cheeks: inner |x|, top y, half width in z
-def arm_bearing(ports=None):
+RING_ARM_CHEEK_TOP = 0.118   # 0.42.4: with the built-in ring the cheeks stop under the ring plate (which starts at y 0.125)
+def ring_plate(ports, extras_):
+    """0.42.4 (2Cent: "the slip ring positioned inside the arm bearing (or any other type of bearing)"): the ring plate of the Bearing with
+    Slip Ring — slip_ring() as it is, the +-X ports of the top quarter brought to the plate's own space — as two extras ("Ring",
+    "RingPaint") at (0, BEARING_RING_Y, 0), ALWAYS the last two. The plugin (RingVisual) finds them by that place and draws them with the
+    head: turned on the Bearing, turned and leaned on the Arm Bearings (the pivot is the block's centre)."""
+    rb, rp, _ = slip_ring([((q[0], q[1] - BEARING_RING_Y, q[2]), d, t) for q, d, t in (ports or []) if d in (0, 1) and q[1] > 0.1], 0.5)
+    extras_.append(("Ring", rb, (0, BEARING_RING_Y, 0), (1, 1, 1)))
+    extras_.append(("RingPaint", rp, (0, BEARING_RING_Y, 0), (1, 1, 1)))
+def arm_bearing(ports=None, ring=False):
     c, p = Mesh(), Mesh()
     h, s = 0.25, 1.0
     base_ports = [q for q in (ports or []) if q[0][1] < 0]
-    arm_ports = [q for q in (ports or []) if q[0][1] > 0]
+    arm_ports = [q for q in (ports or []) if 0 < q[0][1] < 0.1]   # 0.42.4: the ring plate's own ports (y 0.1875) are drawn by ring_plate()
     rec_y = ports_on_face(c, base_ports, 1, -1, -h)
     rec_zn = ports_on_face(c, base_ports, 2, -1, -h)
     rec_zp = ports_on_face(c, base_ports, 2, 1, h)
@@ -577,6 +589,7 @@ def arm_bearing(ports=None):
                                 "-z": rec_zn})
     # the yoke
     xi, yt, zc = ARM_CHEEK
+    if ring: yt = RING_ARM_CHEEK_TOP
     rec_arm = ports_on_face(c, arm_ports, 0, -1, -h)
     p.chamfered_box(-h, -xi, ARM_BASE_TOP - 0.001, yt, -zc, zc, PAINT, top=0.035, base=0.0, vert=0.012, recesses={"-x": rec_arm})
     p.chamfered_box(xi, h, ARM_BASE_TOP - 0.001, yt, -zc, zc, PAINT, top=0.035, base=0.0, vert=0.012,
@@ -628,16 +641,18 @@ def arm_bearing(ports=None):
     for sx in (-1, 1): am.ring(0, (sx * (xi - 0.04), 0, 0), 0.05, 0.06, 0.02, MEDIUM, n=16, chamfer=0.003)
     am.cylinder(1, (0, (0.03 + L - 0.07) / 2, 0), 0.048, L - 0.07 - 0.03, BODY, n=16, chamfer=0.004)   # post
     am.ring(1, (0, 0.066, 0), 0.048, 0.056, 0.012, MEDIUM, n=16, chamfer=0.002)
-    am.cylinder(1, (0, L - 0.015, 0), ARM_HEAD_R, 0.03, MEDIUM, n=16, rot0=math.pi / 16, chamfer=0.008)       # cap: its top is the head's face
-    for i in range(6):
-        a = math.pi / 6 + i * math.pi / 3
-        screw_hole(am, (0.07 * math.cos(a), L, 0.07 * math.sin(a)), 1, 1, 0.011)
-    am.cylinder(1, (0, L + 0.0003, 0), 0.036, 0.0006, BODY, n=8, rot0=math.pi / 8)
+    if not ring:   # 0.42.4: with the built-in ring the plate is the head's face (the cap would sit in the plate's top)
+        am.cylinder(1, (0, L - 0.015, 0), ARM_HEAD_R, 0.03, MEDIUM, n=16, rot0=math.pi / 16, chamfer=0.008)       # cap: its top is the head's face
+        for i in range(6):
+            a = math.pi / 6 + i * math.pi / 3
+            screw_hole(am, (0.07 * math.cos(a), L, 0.07 * math.sin(a)), 1, 1, 0.011)
+        am.cylinder(1, (0, L + 0.0003, 0), 0.036, 0.0006, BODY, n=8, rot0=math.pi / 8)
     ap = Mesh()
     ap.lathe([(0.05, L - 0.085), (ARM_HEAD_R + 0.006, L - 0.055), (ARM_HEAD_R + 0.006, L - 0.03), (ARM_HEAD_R - 0.008, L - 0.028)], 1, (0, 0, 0), PAINT, n=16, rot0=math.pi / 16)
     am2, ap2 = Mesh(), Mesh(); am2.merge(am, (0, -ARM_VIS_Y, 0)); ap2.merge(ap, (0, -ARM_VIS_Y, 0))
     extras_.append(("Arm", am2, (0.0, ARM_PIVOT_Y + ARM_VIS_Y, 0.0), (1, 1, 1)))
     extras_.append(("ArmPaint", ap2, (0.0, ARM_PIVOT_Y + ARM_VIS_Y, 0.0), (1, 1, 1)))
+    if ring: ring_plate(ports, extras_)
     return c, p, extras_
 
 
@@ -653,11 +668,11 @@ ARM3_BASE_TOP = -0.08   # 0.41.0: the Bearing's height (was 0: a second row for 
 ARM3_PIVOT_Y = 0.0
 ARM3_ROW2 = -0.0625
 ARM3_BALL_R = 0.072
-def arm3_bearing(ports=None):
+def arm3_bearing(ports=None, ring=False):
     c, p = Mesh(), Mesh()
     h, s = 0.25, 1.0
     base_ports = [q for q in (ports or []) if q[0][1] < -0.1]
-    arm_ports = [q for q in (ports or []) if q[0][1] > -0.1]
+    arm_ports = [q for q in (ports or []) if -0.1 < q[0][1] < 0.1]   # 0.42.4: not the ring plate's (y 0.1875, ring_plate())
     allp = base_ports + arm_ports
     rec_y = ports_on_face(c, allp, 1, -1, -h)
     rec_zn = ports_on_face(c, allp, 2, -1, -h)
@@ -717,16 +732,18 @@ def arm3_bearing(ports=None):
     am.sphere((0, 0, 0), ARM3_BALL_R, MEDIUM, n=16, m=10)
     am.cylinder(1, (0, (ARM3_BALL_R - 0.01 + L - 0.07) / 2, 0), 0.045, L - 0.07 - ARM3_BALL_R + 0.01, BODY, n=16, chamfer=0.004)   # post
     am.ring(1, (0, ARM3_BALL_R + 0.02, 0), 0.045, 0.053, 0.012, MEDIUM, n=16, chamfer=0.002)
-    am.cylinder(1, (0, L - 0.015, 0), ARM_HEAD_R, 0.03, MEDIUM, n=16, rot0=math.pi / 16, chamfer=0.008)       # cap: its top is the head's face
-    for i in range(6):
-        a = math.pi / 6 + i * math.pi / 3
-        screw_hole(am, (0.07 * math.cos(a), L, 0.07 * math.sin(a)), 1, 1, 0.011)
-    am.cylinder(1, (0, L + 0.0003, 0), 0.036, 0.0006, BODY, n=8, rot0=math.pi / 8)
+    if not ring:   # 0.42.4: with the built-in ring the plate is the head's face (the cap would sit in the plate's top)
+        am.cylinder(1, (0, L - 0.015, 0), ARM_HEAD_R, 0.03, MEDIUM, n=16, rot0=math.pi / 16, chamfer=0.008)       # cap: its top is the head's face
+        for i in range(6):
+            a = math.pi / 6 + i * math.pi / 3
+            screw_hole(am, (0.07 * math.cos(a), L, 0.07 * math.sin(a)), 1, 1, 0.011)
+        am.cylinder(1, (0, L + 0.0003, 0), 0.036, 0.0006, BODY, n=8, rot0=math.pi / 8)
     ap = Mesh()
     ap.lathe([(0.05, L - 0.085), (ARM_HEAD_R + 0.006, L - 0.055), (ARM_HEAD_R + 0.006, L - 0.03), (ARM_HEAD_R - 0.008, L - 0.028)], 1, (0, 0, 0), PAINT, n=16, rot0=math.pi / 16)
     am2, ap2 = Mesh(), Mesh(); am2.merge(am, (0, -ARM_VIS_Y, 0)); ap2.merge(ap, (0, -ARM_VIS_Y, 0))
     extras_.append(("Arm", am2, (0.0, ARM3_PIVOT_Y + ARM_VIS_Y, 0.0), (1, 1, 1)))
     extras_.append(("ArmPaint", ap2, (0.0, ARM3_PIVOT_Y + ARM_VIS_Y, 0.0), (1, 1, 1)))
+    if ring: ring_plate(ports, extras_)
     return c, p, extras_
 ARM3_COIL_Y = ARM3_BASE_TOP + 0.017   # 0.41.0 (was 0.017)   # 0.38.20: the 3-Axis coil, around the cup (the plugin's BearingCoil looks for it at this height too)
 
@@ -2634,7 +2651,9 @@ def models(ports_per_block):
     r["SC_BearingRing"] = drop(BIG, lambda: bearing(P("SC_BearingRing"), ring=True, spring=True))   # 0.31.36: Bearing with Slip Ring (the ring plate is two extras; the plugin turns them)
     ARMK = ("KnobArmMax", "KnobArmMin", "KnobArm2Max", "KnobArm2Min")
     r["SC_BearingArm3"] = drop(BIG + ARMK, lambda: arm3_bearing(P("SC_BearingArm3")))   # 0.38.20: Arm Bearing 3-Axis (ball; the stem is two extras turned about X and Z)
-    r["SC_BearingArm"] = drop(BIG + ARMK, lambda: arm_bearing(P("SC_BearingArm")))   # 0.36.0: Arm Bearing (the arm is two extras; ArmBearing.cs turns them)
+    r["SC_BearingArm"] = drop(BIG + ARMK, lambda: arm_bearing(P("SC_BearingArm")))
+    r["SC_BearingArmRing"] = drop(BIG + ARMK, lambda: arm_bearing(P("SC_BearingArmRing"), ring=True))     # 0.42.4: Arm Bearing with Slip Ring
+    r["SC_BearingArm3Ring"] = drop(BIG + ARMK, lambda: arm3_bearing(P("SC_BearingArm3Ring"), ring=True))  # 0.42.4: Arm Bearing 3-Axis with Slip Ring   # 0.36.0: Arm Bearing (the arm is two extras; ArmBearing.cs turns them)
     for sfx, (be, bc) in MOTORS.items():
         r["SC_Motor" + sfx] = motor(be, False, P("SC_Motor" + sfx)); r["SC_MotorFuel" + sfx] = motor(bc, True, P("SC_MotorFuel" + sfx))
     r["SC_Recoupler"] = recoupler(P("SC_Recoupler")); r["SC_Beacon"] = beacon(P("SC_Beacon"))

@@ -30,7 +30,7 @@ namespace CrapMechanics
         /// (4+i) is linked to ring port i (8+i) by Connect, with the block as its own ring — no ring is looked for on the axis.
         /// The name starts with "SC_Bearing" (NOutputs below: the angle output is its last port) and does NOT end in "SlipRing" (that
         /// ending means a standalone ring plate, here and in HasPassThrough / Pairs) — both on purpose.</summary>
-        public static bool SelfRing(string name) => name != null && name.StartsWith("SC_BearingRing");
+        public static bool SelfRing(string name) => name != null && (name.StartsWith("SC_BearingRing") || name.StartsWith("SC_BearingArmRing") || name.StartsWith("SC_BearingArm3Ring"));   // 0.42.4: + the Arm Bearings with Slip Ring
         /// <summary>0.23.0: ports AFTER the pass-through ones in the prefab's list (the bearings' angle output; it was put last so as not to
         /// change the index of the pass-through ones in 0.22.x blueprints).</summary>
         public static int NOutputs(string name) => name != null && (name.StartsWith("SC_Bearing") || name.StartsWith("SC_GyroBearing") || name.StartsWith("SC_MiniBearing") || name.StartsWith("SC_MiniGyroBearing")) ? 1

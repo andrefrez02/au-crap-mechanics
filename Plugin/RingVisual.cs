@@ -42,6 +42,7 @@ namespace CrapMechanics
             public bool found, flying, planB, turns = true; public string why;
             public int tries; public float tTry = 9f, tFly, tCheck; public int misses;
             public bool modeLogged, controlsLogged, turnLogged, checkLogged; public float maxAbs; public int warnings, errors;
+            public quaternion qNow = quaternion.identity;                                 // 0.42.4: the Arm Bearings' plate: the head's whole rotation
         }
         static readonly Dictionary<long, Vis> all = new Dictionary<long, Vis>();
         static readonly Dictionary<long, Entity> plugOf = new Dictionary<long, Entity>();   // ring port -> its plug renderer
@@ -166,6 +167,24 @@ namespace CrapMechanics
             }
             else { v.tCheck = 0f; v.misses = 0; }
 
+            if (j.arm)
+            {
+                // 0.42.4: the Arm Bearings with Slip Ring — the plate follows the head as it is: turned AND leaned (the pivot is the block's
+                // centre, the rest poses rotate about it). The rotation of the top block now against its garage pose, in the block's space.
+                quaternion qa = v.qNow; bool have = false; string fromQ = null;
+                if (known && !apart) { qa = quaternion.identity; have = true; }
+                else if (apart && !ours && j.cReady) { qa = HeadRot(em, j.block, top, j.cRel0.rot); have = true; fromQ = "the server's poses"; }
+                else if (apart && Garage.GT(em, j.block, out var gb2) && Garage.GT(em, top, out var gt2)) { qa = HeadRot(em, j.block, top, Ecs.QMul(Ecs.Inv(gb2.rot), gt2.rot)); have = true; fromQ = "the poses"; }
+                if (!have) return;
+                ApplyQ(em, v, qa);
+                float aq = 2f * (float)Math.Acos(Math.Min(1f, Math.Abs(qa.value.w))); if (aq > v.maxAbs) v.maxAbs = aq;
+                if (!v.turnLogged && aq > 0.0175f && fromQ != null)
+                {
+                    v.turnLogged = true;
+                    ModLog.Info("built-in ring: " + v.name + " " + v.block.Index + ": moving with the head (top block " + top.Index + ") — " + (aq * 57.29578f).ToString("F1") + " degrees off the garage pose now (from " + fromQ + "); ring plate and 4 plugs redrawn every frame");
+                }
+                return;
+            }
             if (float.IsNaN(th) || float.IsInfinity(th)) return;
             Apply(em, v, th);
             float a = Math.Abs(th); if (a > v.maxAbs) v.maxAbs = a;
@@ -187,6 +206,30 @@ namespace CrapMechanics
             return (float)Math.Atan2(Ecs.Cross(v0, v1).y, Ecs.Dot(v0, v1));
         }
         static float3 Flat(float3 p) { p.y = 0f; float l = Ecs.Len(p); return l < 1e-4f ? default : Ecs.Mul(p, 1f / l); }
+        /// <summary>0.42.4: the top block's rotation now against its garage pose (`rel0`, in the block's space), in the block's space.</summary>
+        static quaternion HeadRot(EntityManager em, Entity block, Entity top, quaternion rel0)
+        {
+            Ecs.Pose(em, block, out _, out var rB); Ecs.Pose(em, top, out _, out var rN);
+            var now = Ecs.QMul(Ecs.Inv(rB), rN);
+            var q = Ecs.QMul(now, Ecs.Inv(rel0));
+            float l = (float)Math.Sqrt(q.value.x * q.value.x + q.value.y * q.value.y + q.value.z * q.value.z + q.value.w * q.value.w);
+            return l < 1e-6f ? quaternion.identity : new quaternion { value = q.value / l };
+        }
+        /// <summary>0.42.4: like Apply, with a whole rotation (the Arm Bearings' plate leans with the stem).</summary>
+        static unsafe void ApplyQ(EntityManager em, Vis v, quaternion q)
+        {
+            if (!v.found) return;
+            float d = Math.Abs(q.value.x * v.qNow.value.x + q.value.y * v.qNow.value.y + q.value.z * v.qNow.value.z + q.value.w * v.qNow.value.w);
+            if (2f * (float)Math.Acos(Math.Min(1f, d)) < MinStep) return;
+            for (int i = 0; i < v.ents.Length; i++)
+            {
+                var e = v.ents[i];
+                if (!Ecs.HasC(em, e, Ecs.tiLT)) continue;
+                var lt = (LocalTransform*)em.GetComponentDataRawRW(e, Ecs.tiLT); if (lt == null) continue;
+                lt->Position = Ecs.Rot(q, v.restPos[i]); lt->Rotation = Ecs.QMul(q, v.restRot[i]);
+            }
+            v.qNow = q; v.angle = 2f * (float)Math.Acos(Math.Min(1f, Math.Abs(q.value.w)));
+        }
 
         /// <summary>How many cabled ring ports have their plugged cell on another part than `topPart`.</summary>
         static int Behind(EntityManager em, Vis v, Entity topPart, out int cabled, out string which)
@@ -235,7 +278,7 @@ namespace CrapMechanics
         static void Unfind(Vis v)
         {
             if (v.ringPorts != null) foreach (var p in v.ringPorts) plugOf.Remove(Ecs.K(p));
-            v.found = false; v.ents = null; v.restPos = null; v.restRot = null; v.ringPorts = null; v.angle = 0f;
+            v.found = false; v.ents = null; v.restPos = null; v.restRot = null; v.ringPorts = null; v.angle = 0f; v.qNow = quaternion.identity;
         }
 
         /// <summary>The 2 ring renderers (children with CRPRendererData within 1 mm of (0, RingY, 0)) and the 4 plugs (the renderer child
@@ -274,7 +317,7 @@ namespace CrapMechanics
                 if (restOf.TryGetValue(k, out var r0)) { rp[i] = r0.pos; rr[i] = r0.rot; Write(em, ents[i], rp[i], rr[i]); }
                 else { var lt = Ecs.LT(em, ents[i]); rp[i] = lt.Position; rr[i] = lt.Rotation; restOf[k] = new Rest0 { block = v.block, ent = ents[i], pos = rp[i], rot = rr[i] }; }
             }
-            v.ents = ents; v.restPos = rp; v.restRot = rr; v.ringPorts = ports; v.angle = 0f; v.found = true;
+            v.ents = ents; v.restPos = rp; v.restRot = rr; v.ringPorts = ports; v.angle = 0f; v.qNow = quaternion.identity; v.found = true;
             for (int i = 0; i < 4; i++) plugOf[Ecs.K(ports[i])] = plugs[i];
             detail = "2 ring renderers (entities " + rings[0].Index + ", " + rings[1].Index + ") and the 4 plugs (entities " + plugs[0].Index + ", " + plugs[1].Index + ", " + plugs[2].Index + ", " + plugs[3].Index
                    + ") of ring ports 1-4 (entities " + ports[0].Index + ", " + ports[1].Index + ", " + ports[2].Index + ", " + ports[3].Index + ")";
@@ -330,7 +373,7 @@ namespace CrapMechanics
                 if (Ecs.IsPart(em, Ecs.Parent(em, r0.block))) continue;   // flying: the flight draws it
                 if (!Write(em, r0.ent, r0.pos, r0.rot)) continue;
                 back++; one = r0.block;
-                if (all.TryGetValue(Ecs.K(r0.block), out var v)) v.angle = 0f;
+                if (all.TryGetValue(Ecs.K(r0.block), out var v)) v.angle = 0f; v.qNow = quaternion.identity;
             }
             foreach (var k in gone) restOf.Remove(k);
             if (back > 0) ModLog.Info("built-in ring: back in the garage — " + back + " renderer(s) of the ring put back where the block has them (block " + one.Index + ")");
@@ -349,7 +392,7 @@ namespace CrapMechanics
                 }
             }
             catch (Exception ex) { if (v.warnings++ < 2) ModLog.Warn("built-in ring: " + v.name + " " + v.block.Index + ": putting the ring back to rest: " + ex.Message); }
-            v.angle = 0f;
+            v.angle = 0f; v.qNow = quaternion.identity;
         }
         /// <summary>Garage pass (RingCables.GarageStep, twice a second): a block seen in the garage has its ring at rest.</summary>
         public static void GarageRest(EntityManager em, Entity block)

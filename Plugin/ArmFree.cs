@@ -33,7 +33,7 @@ namespace CrapMechanics
     /// locked or on its spring: a head driven by a shaft or a servo signal takes the stem back to the servo behaviour (logged).</summary>
     internal partial class Joint
     {
-        public bool armFree, spinLock, startOn, startReleased; public float startRad, startDeg;   // 0.42.2: start angle (Wrench)
+        public bool armFree, spinLock, spinRigid, startOn, startReleased; public float startRad, startDeg;   // 0.42.2: start angle (Wrench)
         public int armFreeAxes, armFreeSpin = -9, armMode1, armMode2; public float armLock1, armLock2, tBearingCfg = 9f;
         public float armNoSig1, armNoSig2, armFreeKey = float.NaN; public bool armSigNow1, armSigNow2, armFreeLogged, armFreeRefused;
         public float3 armStemB; public bool armOwnJ2, armOwnJ3;
@@ -52,6 +52,7 @@ namespace CrapMechanics
             try
             {
                 j.spinLock = Knobs.StoredValue(em, j.block, "spinlock", out var v) && v >= 0.5f;
+                j.spinRigid = j.spinLock && v >= 1.5f;   // 0.42.4 (2Cent: "disabled COMPLETELY rather than just having its rotation locked"): Rigid = a fixed joint, no servo
                 // 0.42.2 (2Cent: "set an initial angle so that at startup the bearing rotates to this position and holds it until a signal is sent")
                 j.startOn = !j.spin && Knobs.StoredValue(em, j.block, "starton", out v) && v >= 0.5f;
                 j.startDeg = Knobs.StoredOr(em, j.block, "startdeg", 0f);
@@ -81,6 +82,7 @@ namespace CrapMechanics
         {
             if (mode == 0 || mode == -1) return 0;
             if (mode == 2 && origin != null && origin.StartsWith("spin locked", StringComparison.Ordinal)) return 1;
+            if (mode == 3 && origin != null && origin.StartsWith("spin rigid", StringComparison.Ordinal)) return 1;   // 0.42.4: the free stem holds the head with a hard twist
             if (mode == 2 && origin != null && origin.StartsWith("spring:", StringComparison.Ordinal)) return 2;
             return -1;
         }

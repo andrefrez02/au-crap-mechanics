@@ -167,9 +167,10 @@ namespace CrapMechanics
                 if (!hasSpr && !mini) gone.Add(Gone("spr", 0f, v => Knobs.WrenchText("spr", spin, v, 0f)));
                 if (!hasSw) { var e = Gone("sw", 1f, v => Knobs.WrenchText("sw", spin, v, 0f)); e.kind = K.Toggle; gone.Add(e); }
                 if (!hasIn) { var e = Gone("inp", 0f, v => Knobs.WrenchText("inp", spin, v, 0f)); e.kind = K.Toggle; gone.Add(e); }
-                if ((bn == "SC_BearingArm" || bn == "SC_BearingArm3") && armKnobs == 0)
+                string abn = ArmBase(bn);   // 0.42.4: the "with Slip Ring" ones count as their Arm Bearing
+                if ((abn == "SC_BearingArm" || abn == "SC_BearingArm3") && armKnobs == 0)
                 {
-                    bool three = bn == "SC_BearingArm3"; float lim = three ? JointSystem.Arm3MaxDeg : 90f;
+                    bool three = abn == "SC_BearingArm3"; float lim = three ? JointSystem.Arm3MaxDeg : 90f;
                     string kMax = three ? "SC_BearingArm3_KnobArmMax" : "SC_BearingArm_KnobArmMax", kMin = three ? "SC_BearingArm3_KnobArmMin" : "SC_BearingArm_KnobArmMin";
                     string dMax = three ? "Lean forward max: +{0}°" : "Arm max: +{0}°", dMin = three ? "Lean back max: -{0}°" : "Arm min: -{0}°";
                     gone.Add(Gone("armmax", 0.5f, v => T(kMax, dMax).Replace("{0}", Math.Round(lim * v).ToString())));
@@ -188,18 +189,20 @@ namespace CrapMechanics
             return list;
         }
 
+        /// <summary>0.42.4: the Arm Bearings with Slip Ring as their Arm Bearing (same settings, same texts).</summary>
+        internal static string ArmBase(string bn) => bn == "SC_BearingArmRing" ? "SC_BearingArm" : bn == "SC_BearingArm3Ring" ? "SC_BearingArm3" : bn;
         /// <summary>The settings kept only in knobs.txt, by block kind.</summary>
         static List<Entry> Stored(string bn)
         {
             var l = new List<Entry>();
             bool bearing = bn.StartsWith("SC_Bearing", StringComparison.Ordinal) || bn.StartsWith("SC_MiniBearing", StringComparison.Ordinal) || bn == "SC_BearingRing";
             if (bearing)
-                l.Add(new Entry { id = "spinlock", suffix = "spinlock", kind = K.Choice, advanced = true, def = 0f, options = new[] { T("SC_Wrench_Free", "Free"), T("SC_Wrench_Locked", "Locked") },
+                l.Add(new Entry { id = "spinlock", suffix = "spinlock", kind = K.Choice, advanced = true, def = 0f, options = new[] { T("SC_Wrench_Free", "Free"), T("SC_Wrench_Locked", "Locked"), T("SC_Wrench_Rigid", "Rigid") },
                                   label = T("SC_Wrench_SpinLock", "Head with no signal"),
-                                  tip = T("SC_Wrench_SpinLockTip", "Free: with nothing on its inputs the head turns freely (as always). Locked: it holds where it is, like a constant 0 on the servo input. A signal always wins.") });
+                                  tip = T("SC_Wrench_SpinLockTip2", "Free: with nothing on its inputs the head turns freely (as always). Locked: the servo holds it at 0, like a constant 0 on the input (a heavy load can make it give a little). Rigid: it is fixed where it is, as if welded, with no servo at all. A signal always wins.") });
             if (bearing)
             {
-                string stTip = T("SC_Wrench_StartTip", "At the launch the head turns to this angle (from its own zero, + = the MAX side) and holds it until the first signal that is not 0 arrives; from then on it is a normal servo, from its usual zero (not an offset). Counts from the next launch.");
+                string stTip = T("SC_Wrench_StartTip2", "At the launch the head turns to this angle (from its own zero, + = the MAX side; kept within the servo's MAX / MIN) and holds it until the first signal that is not 0 arrives; from then on it is a normal servo, from its usual zero (not an offset). Counts from the next launch.");
                 l.Add(new Entry { id = "starton", suffix = "starton", kind = K.Toggle, advanced = true, def = 0f, label = T("SC_Wrench_StartOn", "Start angle"), tip = stTip });
                 l.Add(new Entry { id = "startdeg", suffix = "startdeg", kind = K.Number, advanced = true, def = 0f, min = -360f, max = 360f, step = 1f, unit = "°", label = T("SC_Wrench_StartDeg", "Start angle value"), tip = stTip });
             }
@@ -214,7 +217,7 @@ namespace CrapMechanics
                 l.Add(new Entry { id = "coly", suffix = "coly", kind = K.Number, advanced = true, def = 0.5f, min = 0.05f, max = 4f, step = 0.05f, unit = " m", tip = stip, label = T("SC_Wrench_ColY", "Custom height (Y)") });
                 l.Add(new Entry { id = "colz", suffix = "colz", kind = K.Number, advanced = true, def = 0.5f, min = 0.05f, max = 4f, step = 0.05f, unit = " m", tip = stip, label = T("SC_Wrench_ColZ", "Custom depth (Z)") });
             }
-            bool arm = bn == "SC_BearingArm", arm3 = bn == "SC_BearingArm3";
+            bool arm = ArmBase(bn) == "SC_BearingArm", arm3 = ArmBase(bn) == "SC_BearingArm3";
             if (arm || arm3)
             {
                 var modes = new[] { T("SC_Wrench_ModeAuto", "Auto"), T("SC_Wrench_ModeServo", "Servo"), T("SC_Wrench_Free", "Free"), T("SC_Wrench_Locked", "Locked") };

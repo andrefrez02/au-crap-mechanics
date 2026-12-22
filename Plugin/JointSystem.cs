@@ -105,7 +105,8 @@ namespace CrapMechanics
             ("SC_Suspension", Kind.Piston, 0.30f),   // 0.33.1: the piston's machinery with a spring joint (Suspension.cs)   // 0.20.0: single piston (up to 8 m), mini (up to 4 m), Piston End
             ("SC_Bearing", Kind.Bearing, 0f), ("SC_GyroBearing", Kind.Bearing, 1f),   // 0.19.14: stroke 1 = gyroscope (leveller)
             ("SC_MiniBearing", Kind.Bearing, 0f), ("SC_MiniGyroBearing", Kind.Bearing, 1f),   // 0.20.0
-            ("SC_BearingRing", Kind.Bearing, 0f), ("SC_BearingArm", Kind.Bearing, 2f), ("SC_BearingArm3", Kind.Bearing, 3f),   // 0.36.0: Arm Bearing (stroke 2 = the arm, ArmBearing.cs)   // 0.31.36: Bearing with Slip Ring — a Bearing whose top quarter is its own slip ring (SlipRings.SelfRing, RingVisual.cs)
+            ("SC_BearingRing", Kind.Bearing, 0f), ("SC_BearingArm", Kind.Bearing, 2f), ("SC_BearingArm3", Kind.Bearing, 3f),
+            ("SC_BearingArmRing", Kind.Bearing, 2f), ("SC_BearingArm3Ring", Kind.Bearing, 3f),   // 0.42.4: the Arm Bearings with Slip Ring (SlipRings.SelfRing)   // 0.36.0: Arm Bearing (stroke 2 = the arm, ArmBearing.cs)   // 0.31.36: Bearing with Slip Ring — a Bearing whose top quarter is its own slip ring (SlipRings.SelfRing, RingVisual.cs)
             ("SC_MotorSmall", Kind.Motor, 0f), ("SC_MotorMedium", Kind.Motor, 1f), ("SC_MotorLarge", Kind.Motor, 2f),
             ("SC_MotorFuelSmall", Kind.Motor, 3f), ("SC_MotorFuelMedium", Kind.Motor, 4f), ("SC_MotorFuelLarge", Kind.Motor, 5f),
             ("SC_Recoupler", Kind.Recoupler, 0f), ("SC_Beacon", Kind.Beacon, 0f), ("SC_Pedal", Kind.Levers, 0f), ("SC_SteeringWheel", Kind.Levers, 0f),
@@ -1760,7 +1761,12 @@ namespace CrapMechanics
                 // range is not required) and holds it; the first signal that is not 0 (or a turning shaft) ends it for the rest of the flight
                 mode = 2; impulse = ServoImpulseFor(em, j);
                 target = j.startDeg * (float)(System.Math.PI / 180.0) * (j.mirror ? -1f : 1f);
-                origin = "start angle " + (j.startDeg >= 0f ? "+" : "") + j.startDeg.ToString("0") + " degrees (Wrench), held until a signal";
+                // 0.42.4 (2Cent's video: a start angle of -25 with the servo's MIN at -22.5 made the leg fight its limit and shake): within the
+                // servo's MAX / MIN range
+                float sa = ServoAngleOfSignal(j, 1f), sb = ServoAngleOfSignal(j, -1f), lo = System.Math.Min(sa, sb), hi = System.Math.Max(sa, sb);
+                bool clipped = target < lo - 1e-4f || target > hi + 1e-4f;
+                target = System.Math.Max(lo, System.Math.Min(hi, target));
+                origin = "start angle " + (j.startDeg >= 0f ? "+" : "") + j.startDeg.ToString("0") + " degrees (Wrench)" + (clipped ? ", limited to the servo's range: " + (target * 57.29578f * (j.mirror ? -1f : 1f)).ToString("0") : "") + ", held until a signal";
             }
             else if (mot != null)
             {
@@ -1782,6 +1788,7 @@ namespace CrapMechanics
                 if (DetailedLog && System.Math.Abs(valServo - j.signalLogged) >= 0.05f) { j.signalLogged = valServo; ModLog.Info(j.name + " " + j.block.Index + ": servo signal=" + valServo.ToString("F2")); }
             }
             else if (j.springHz > 0f && Rigid) { mode = 2; impulse = ServoImpulseFor(em, j); target = 0f; origin = "spring: no signal, back to the centre"; }   // 0.38.13
+            else if (j.spinRigid && !j.spin && Rigid) { mode = 3; impulse = -5f; target = 0f; origin = "spin rigid: no signal (Wrench) — fixed where it is, no servo"; }   // 0.42.4: nothing to give way under a load
             else if (j.spinLock && !j.spin && Rigid) { mode = 2; impulse = ServoImpulseFor(em, j); target = 0f; origin = "spin locked: no signal (Wrench)"; }   // 0.39.0
             else { mode = 0; target = 0f; impulse = 0f; }
             if (j.arm && ArmFreeHold(em, j, mode, impulse, origin)) { LedBearing(em, j, axisLocked, dt); return; }   // 0.39.0: the free stem keeps its joints
@@ -3106,7 +3113,7 @@ namespace CrapMechanics
             try { ForgetExtras(); } catch (Exception) { }   // 0.32.0
             try { Thrusters.Forget(); } catch (Exception) { }   // 0.30.0
             try { BlackBox.Forget(); } catch (Exception) { }   // 0.31.1
-            try { Hotbar.Forget(); RemoteComputer.Forget(); Phone.Forget(); Wrench.Forget(); ChipCollision.Forget(); } catch (Exception) { }   // remote control (delivery 1; delivery 2: the hotbar first, every carried phone is back on its dock)
+            try { Hotbar.Forget(); RemoteComputer.Forget(); HudFeed.Forget(); Phone.Forget(); Wrench.Forget(); ChipCollision.Forget(); } catch (Exception) { }   // remote control (delivery 1; delivery 2: the hotbar first, every carried phone is back on its dock)
             try { RingVisual.WorldGone(); RingCables.WorldGone(); } catch (Exception) { }   // 0.31.36: built-in rings (the world is gone: nothing to put back)
             ModLog.Info("after world unload: mod state cleared (joints, motors, beacons, radios, levers, turrets)");
         }

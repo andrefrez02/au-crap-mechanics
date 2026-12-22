@@ -165,6 +165,7 @@ namespace CrapMechanics
         static Dictionary<string, float> clip; static string clipBase; static string note; static float noteUntil;
         static List<BlockSettings.Entry> summary = new List<BlockSettings.Entry>(); static float tSummary; static string aimedBase;
         static int typingRow = -1; static string typed = "";   // 0.41.0: a number label of a game block being typed
+        static bool swapOn; static float swapArmedUntil = -1f; static int swapLoose;   // 0.42.5: the slip ring swap button (SlipSwap.cs)
         static float allArmedUntil = -1f, undoUntil = -1f; static readonly List<(Entity b, Dictionary<string, float> v)> undo = new List<(Entity, Dictionary<string, float>)>();
 
         /// <summary>Main thread, every frame of the mod cycle (garage and flight).</summary>
@@ -176,6 +177,12 @@ namespace CrapMechanics
             bool menu = (Overlay(em) & MenuMask) != 0;
             inHand = !menu && InHand(em);
             try { HandStep(em); } catch (Exception) { }   // 0.41.0: the 3D Wrench
+            if (!Signal.Launched)
+            {
+                try { SlipSwap.Step(em); } catch (Exception ex) { ModLog.Warn("slip ring swap: " + ex.Message); }
+                var sd = SlipSwap.Done;
+                if (!Ecs.IsNull(sd)) { SlipSwap.Done = Entity.Null; if (Ecs.Alive(em, sd)) { Open(em, sd, BlockSettings.Base(BlockSettings.NameOf(Ecs.Prefab(em, sd)))); Toast(T("SC_Wrench_Swapped", "Swapped: {0}. The garage's undo takes it back.").Replace("{0}", BlockSettings.Title(targetBase))); } }
+            }
             if (open)
             {
                 Keep(em);
@@ -183,6 +190,16 @@ namespace CrapMechanics
                 tRefresh += dt; if (tRefresh >= 0.1f) { tRefresh = 0f; BlockSettings.Refresh(em, target, rows); }
                 PanelInput(em);
                 return;
+            }
+            // 0.42.4 (2Cent: "in the garage not as a separate item, but as a button"; Andre: "the K, and the Wrench stays too"): in the garage
+            // the garage key (K) opens the panel of the block you aim at, with or without the Wrench in the hand. With blocks selected by the
+            // game's selection tool (G) K still makes a Circuit Chip (Chip.cs); in flight K belongs to the ship's key bindings
+            if (!Signal.Launched && !menu && !Phone.IsOpen && GarageKey != Key.None && InputKeys.Pressed(GarageKey) && !InputKeys.Holding(Key.LeftCtrl) && !InputKeys.Holding(Key.RightCtrl)
+                && !ShipShare.UIOpen() && !Chip.HasSelection(em))
+            {
+                tCands = 1f; var k = Aimed(em, 0f);
+                if (Ecs.IsNull(k)) { ShipShare.Toast(T("SC_Wrench_KNothing", "Wrench: aim at a block that has settings and press {0}").Replace("{0}", GarageKey.ToString())); return; }
+                Open(em, k, BlockSettings.Base(BlockSettings.NameOf(Ecs.Prefab(em, k)))); return;
             }
             if (!inHand || Phone.IsOpen) { aimed = Entity.Null; aimedTitle = null; return; }
             var a = Aimed(em, dt);
@@ -207,6 +224,7 @@ namespace CrapMechanics
             var list = BlockSettings.Of(em, b, true);
             if (list.Count == 0 && bn != "SC_CircuitChip") { Sound(2); return; }   // 0.39.2: a block with no settings opens nothing
             target = b; targetBase = bn; rows = list; BlockSettings.FillDefaults(em, b, rows); longRow.Clear();
+            swapOn = SlipSwap.CanSwap(em, b); swapArmedUntil = -1f;
             foreach (var r in rows) if (float.IsNaN(r.def) && r.suffix == null && r.dbg == 0) r.def = r.value;   // no prefab found: "Default" leaves it
             open = true; scroll = 0f; dragRow = -1; hoverRow = -1; note = null;
             restorePending = false; Keep(em); Sound(0);
@@ -260,7 +278,7 @@ namespace CrapMechanics
             try { var m = Mouse.current; if (m != null && (m.leftButton.isPressed || m.rightButton.isPressed)) return false; } catch (Exception) { }
             return true;
         }
-        public static void Forget() { PortDebug.Forget(); pool.Clear(); poolCount = -1; open = false; target = Entity.Null; aimed = Entity.Null; rows = new List<BlockSettings.Entry>(); cands.Clear(); }
+        public static void Forget() { PortDebug.Forget(); SlipSwap.Forget(); pool.Clear(); poolCount = -1; open = false; target = Entity.Null; aimed = Entity.Null; rows = new List<BlockSettings.Entry>(); cands.Clear(); }
 
         // ------------------------------------------------------------------ input
         static Vector2 MouseGui()
@@ -268,6 +286,7 @@ namespace CrapMechanics
             try { var m = Mouse.current; if (m == null) return new Vector2(-1f, -1f); var p = m.position.ReadValue(); return new Vector2(p.x, Screen.height - p.y); } catch (Exception) { return new Vector2(-1f, -1f); }
         }
         static bool Click() { try { var m = Mouse.current; return m != null && m.leftButton.wasPressedThisFrame; } catch (Exception) { return false; } }
+        public static Key GarageKey = Key.K;
         static bool RightClick() { try { var m = Mouse.current; return m != null && m.rightButton.wasPressedThisFrame; } catch (Exception) { return false; } }
         static bool MouseHeld() { try { var m = Mouse.current; return m != null && m.leftButton.isPressed; } catch (Exception) { return false; } }
         static float Wheel() { try { var m = Mouse.current; return m == null ? 0f : m.scroll.ReadValue().y; } catch (Exception) { return 0f; } }
@@ -315,6 +334,7 @@ namespace CrapMechanics
                 if (now > allArmedUntil) { allArmedUntil = now + 4f; Toast(T("SC_Wrench_AllConfirm2", "This pastes the copied settings on all {0} block(s) of this kind on the ship. Click again to confirm.").Replace("{0}", n.ToString())); Sound(0); return; }
                 allArmedUntil = -1f; ApplyAll(em); return;
             }
+            if (swapOn && L.bChip.width > 0f && L.bChip.Contains(mp)) { SwapClick(em); return; }
             if (L.bChip.width > 0f && L.bChip.Contains(mp)) { Sound(1); Close(em, "Circuit Chip action"); Chip.WrenchFill(em, target); return; }
             if (L.bChip2.width > 0f && L.bChip2.Contains(mp)) { Sound(1); Close(em, "Circuit Chip action"); Chip.WrenchFromSelection(em); return; }
             foreach (var it in L.items)
@@ -421,11 +441,30 @@ namespace CrapMechanics
             foreach (var e in Ecs.QueryList(Signal.Launched ? qAll : qBlocks))
             {
                 ulong h; try { h = Ecs.Prefab(em, e); } catch (Exception) { continue; }
-                if (BlockSettings.Base(BlockSettings.NameOf(h)) != targetBase) continue;
+                if (SlipSwap.Family(BlockSettings.Base(BlockSettings.NameOf(h))) != SlipSwap.Family(targetBase)) continue;
                 if (Signal.Launched) { try { if (Ecs.Len(Ecs.Sub(Ecs.Position(em, e), at)) > 300f) continue; } catch (Exception) { continue; } }
                 same.Add(e);
             }
             return same;
+        }
+        /// <summary>0.42.5: the "Add / Remove slip ring" button. Removing it with cables on the ring's ports asks a second click first.</summary>
+        static void SwapClick(EntityManager em)
+        {
+            if (Signal.Launched) { swapOn = false; Sound(2); return; }
+            if (!Multi.Authoritative(em)) { Toast(T("SC_Wrench_SwapClient", "Only the host can swap blocks")); Sound(2); return; }
+            float now = Time.unscaledTime;
+            if (now > swapArmedUntil)
+            {
+                swapLoose = SlipSwap.RingCables(em, target);
+                if (swapLoose > 0) { swapArmedUntil = now + 4f; Toast(T("SC_Wrench_RingConfirm", "{0} cable(s) on the ring's ports will come loose. Click again to remove the ring.").Replace("{0}", swapLoose.ToString())); Sound(0); return; }
+            }
+            swapArmedUntil = -1f;
+            var b = target;
+            bool okSwap; string why;
+            try { okSwap = SlipSwap.Swap(em, b, out why); }
+            catch (Exception ex) { okSwap = false; why = ex.Message; ModLog.Warn("slip ring swap failed: " + ex + (Ecs.Alive(em, b) ? "" : " — the old block is gone: the garage's undo brings it back")); }
+            if (okSwap) { Sound(1); Close(em, "slip ring swap"); }
+            else { Toast(T("SC_Wrench_SwapFail", "Could not swap: {0}").Replace("{0}", why)); Sound(2); }
         }
         static void Toast(string s) { note = s; noteUntil = Time.unscaledTime + 2.5f; }
         static string T(string k, string d) => BlockSettings.T(k, d);
@@ -448,8 +487,8 @@ namespace CrapMechanics
             float pad = fs * 0.9f, x0 = L.body.x + pad, w0 = W - 2f * pad;
             L.head = new Rect(L.body.x, L.body.y, W, fs * 3.6f);
             L.close = new Rect(L.body.xMax - fs * 2.6f, L.body.y + fs * 0.6f, fs * 2f, fs * 2f);
-            bool chip = targetBase == "SC_CircuitChip";
-            float footH = fs * 2.4f, tipH = fs * 3.4f, chipH = chip ? fs * 2.6f : 0f;
+            bool chip = targetBase == "SC_CircuitChip", sw = swapOn && !Signal.Launched;
+            float footH = fs * 2.4f, tipH = fs * 3.4f, chipH = chip || sw ? fs * 2.6f : 0f;
             L.foot = new Rect(x0, L.body.yMax - pad - footH, w0, footH);
             float bw = (w0 - fs * 0.6f * 4f) / 5f;
             L.bDefault = new Rect(x0, L.foot.y, bw, footH); L.bCopy = new Rect(x0 + (bw + fs * 0.6f), L.foot.y, bw, footH);
@@ -457,8 +496,9 @@ namespace CrapMechanics
             L.bClose = new Rect(x0 + 4f * (bw + fs * 0.6f), L.foot.y, bw, footH);
             L.tip = new Rect(x0, L.foot.y - fs * 0.6f - tipH, w0, tipH);
             if (chip) { float cw = (w0 - fs * 0.6f) / 2f; L.bChip = new Rect(x0, L.tip.y - fs * 0.5f - chipH, cw, chipH); L.bChip2 = new Rect(x0 + cw + fs * 0.6f, L.bChip.y, cw, chipH); }
+            else if (sw) { L.bChip = new Rect(x0, L.tip.y - fs * 0.5f - chipH, w0, chipH); L.bChip2 = new Rect(); }
             else { L.bChip = new Rect(); L.bChip2 = new Rect(); }
-            float listTop = L.head.yMax + fs * 0.4f, listBot = (chip ? L.bChip.y : L.tip.y) - fs * 0.5f;
+            float listTop = L.head.yMax + fs * 0.4f, listBot = (chip || sw ? L.bChip.y : L.tip.y) - fs * 0.5f;
             L.list = new Rect(x0, listTop, w0, listBot - listTop);
             float y = listTop - scroll, rh = L.rowH;
             void Group(int g, bool isOpen, bool has)
@@ -644,7 +684,13 @@ namespace CrapMechanics
             }
             else tip = T("SC_Wrench_TipIdle", "Point at a setting to see what it does. Esc closes.");
             GUI.Label(new Rect(L.tip.x + fs * 0.5f, L.tip.y + fs * 0.35f, L.tip.width - fs, L.tip.height - fs * 0.5f), tip, sTip);
-            if (L.bChip.width > 0f)
+            if (L.bChip.width > 0f && swapOn)
+            {
+                bool hasRing = SlipSwap.Family(targetBase) != targetBase;
+                if (Time.unscaledTime < swapArmedUntil) Btn(L.bChip, T("SC_Wrench_RingRemoveConfirm", "Remove the ring? ({0} cable(s) come loose)").Replace("{0}", swapLoose.ToString()), mp, CAmber, CAmberHi, true);
+                else Btn(L.bChip, hasRing ? T("SC_Wrench_RingRemove", "Remove the slip ring") : T("SC_Wrench_RingAdd", "Add a slip ring"), mp, CBtn, CBtnHi, !SlipSwap.Busy);
+            }
+            else if (L.bChip.width > 0f)
             {
                 Btn(L.bChip, T("SC_Wrench_ChipFill", "Fill from a blueprint"), mp); Btn(L.bChip2, T("SC_Wrench_ChipSelection", "Make from the selection (G)"), mp);
             }
@@ -657,7 +703,7 @@ namespace CrapMechanics
             else Btn(L.bAll, T("SC_Wrench_PasteAll", "Paste to all"), mp, CBlue, CBlueHi, hc);
             Btn(L.bClose, T("SC_Wrench_Close", "Close"), mp, CRed, CRedHi, true);
         }
-        static bool HasClip => clip != null && clipBase == targetBase;
+        static bool HasClip => clip != null && SlipSwap.Family(clipBase) == SlipSwap.Family(targetBase);   // 0.42.5: with / without slip ring paste on each other
         static void Btn(Rect r, string s, Vector2 mp) => Btn(r, s, mp, CBtn, CBtnHi, true);
         static void Btn(Rect r, string s, Vector2 mp, Color32 c, Color32 hi, bool on)
         {

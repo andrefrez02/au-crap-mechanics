@@ -45,6 +45,7 @@ namespace CrapMechanics
         public static ConfigEntry<float> RemotePower, RemoteRange; public static ConfigEntry<int> RemoteWindow;   // remote control (delivery 1)
         public static ConfigEntry<float> RemoteLongPress; public static ConfigEntry<bool> RemoteHand3D;   // remote control (delivery 2)
         public static ConfigEntry<float> RemoteHandLow; public static ConfigEntry<bool> RemoteGameBar;
+        public static ConfigEntry<string> WrKey;   // 0.42.4
         public static ConfigEntry<float> WrBg, WrText, WrTextSize, WrSize, WrX, WrY, WrSumBg, WrSumSize, WrSumX, WrSumY, WrReach; public static ConfigEntry<bool> WrSum;   // 0.39.2 [Wrench]   // remote control (round 0.31.35)
         public static ConfigEntry<bool> PerfCacheCfg, PerfCompareCfg, PerfSplitWaitsCfg, SystemTimingCfg, SoundCompareCfg, SoundSettleCfg;   // 0.31.35 performance (Perf.cs, Ecs.cs, SoundSeal.cs)
         public static ConfigEntry<float> SoundBurstCfg;   // 0.31.39
@@ -297,6 +298,7 @@ namespace CrapMechanics
             RemoteWindow = C.Bind("Remote Computer", "wireless_send_ticks", 3, new ConfigDescription("A row set to 'cable + channel' sends on its wireless channel only this many game ticks after each command (a held button: every tick while held, then this many ticks of the off value) and then stands by. A game Wireless Transmitter that receives keeps the last value it got, so the channel stays free: two computers on the same channels only clash if both send in the same ticks", new AcceptableValueRange<int>(1, 50)));
             RemoteHandLow = C.Bind("Remote Computer", "hand_low", -0.88f, new ConfigDescription("How low the phone rests in your hand: the screen height of its centre, where -1 is the bottom edge of the view and 0 the middle. -0.88 hides about a third of the phone below the edge (so the missing hand is not noticed); -0.62 shows the whole phone; -0.95 hides almost half. The focused phone (right click) is not affected", new AcceptableValueRange<float>(-1.2f, -0.3f)));
             // ---- [Wrench] (0.39.2) ----
+            WrKey = C.Bind("Wrench", "garage_key", "K", "In the garage this key opens the settings panel of the block you aim at, with or without the Wrench in the hand (with blocks selected by the selection tool G it makes a Circuit Chip instead). Empty = off");
             WrBg = C.Bind("Wrench", "panel_background_opacity", 0.94f, new ConfigDescription("How solid the background of the Wrench's settings panel is (0 = see-through, 1 = solid)", new AcceptableValueRange<float>(0.2f, 1f)));
             WrText = C.Bind("Wrench", "text_opacity", 1f, new ConfigDescription("How solid the texts of the panel and of the summary are", new AcceptableValueRange<float>(0.3f, 1f)));
             WrTextSize = C.Bind("Wrench", "text_size", 1f, new ConfigDescription("Text size of the panel and of the summary (1 = normal)", new AcceptableValueRange<float>(0.6f, 1.8f)));
@@ -451,6 +453,7 @@ namespace CrapMechanics
             if (NoDragCfg != null) DragWatch.NoDrag = Dbg && V(NoDragCfg);
             if (ChipTestCfg != null) ChipTest.On = ChipTestCfg.Value;   // 0.37.0
             if (ChipKeyCfg != null && Enum.TryParse<UnityEngine.InputSystem.Key>(ChipKeyCfg.Value, true, out var ck)) Chip.MakeKey = ck;   // 0.38.0
+            Wrench.GarageKey = WrKey == null || string.IsNullOrWhiteSpace(WrKey.Value) ? UnityEngine.InputSystem.Key.None : Enum.TryParse<UnityEngine.InputSystem.Key>(WrKey.Value.Trim(), true, out var wk) ? wk : UnityEngine.InputSystem.Key.K;   // 0.42.4
             if (ChipScaleMinCfg != null) Chip.ScaleMin = ChipScaleMinCfg.Value; if (ChipScaleMaxCfg != null) Chip.ScaleMax = ChipScaleMaxCfg.Value; if (ChipMiniMaxCfg != null) Chip.MiniMaxBlocks = ChipMiniMaxCfg.Value; if (ChipMiniCablesCfg != null) Chip.MiniCables = ChipMiniCablesCfg.Value;   // 0.38.6 / 0.38.11
             if (MomentumWatchCfg != null) MomentumWatch.Enabled = Dbg && V(MomentumWatchCfg);
             if (SealWatchCfg != null) SealWatch.Enabled = Dbg && V(SealWatchCfg);   // 0.31.28 seal 2
@@ -718,7 +721,8 @@ namespace CrapMechanics
                 Ecs.Sync(world.EntityManager);
                 JointSystem.Step(world.EntityManager, dt);
                 Ecs.Sync(world.EntityManager);
-                try { RemoteComputer.Step(world.EntityManager, dt); } catch (Exception ex) { if (errors++ < 3) ModLog.Warn("remote computer: " + ex.Message); }   // remote control (delivery 1)
+                try { RemoteComputer.Step(world.EntityManager, dt); } catch (Exception ex) { if (errors++ < 3) ModLog.Warn("remote computer: " + ex.Message); }
+                try { HudFeed.Step(world.EntityManager, dt); } catch (Exception) { }   // 0.42.4: the computer's rows for the 3P View overlay   // remote control (delivery 1)
                 try { Phone.Frame(world.EntityManager, dt); } catch (Exception ex) { if (errors++ < 3) ModLog.Warn("phone: " + ex.Message); }
                 try { Hotbar.Frame(world.EntityManager, dt); } catch (Exception ex) { if (errors++ < 3) ModLog.Warn("hotbar: " + ex.Message); }   // remote control (delivery 2)
                 try { StrainWatch.Frame(world.EntityManager, dt); } catch (Exception ex) { if (errors++ < 3) ModLog.Warn("strain watch: " + ex.Message); }   // 0.31.14 (after JointSystem: links it breaks on purpose are already marked)

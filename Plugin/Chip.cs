@@ -116,6 +116,7 @@ namespace CrapMechanics
         static int warns;
 
         // ------------------------------------------------------------------ making a chip
+        public static bool HasSelection(EntityManager em) { try { return On && Prepare(em) && Selection(em).Count > 0; } catch (Exception) { return false; } }
         static unsafe List<Entity> Selection(EntityManager em)
         {
             var sel = new List<Entity>();
@@ -258,9 +259,14 @@ namespace CrapMechanics
             if (ShipShare.UIOpen()) return;   // 0.38.9: the blueprint menu's K is read by ShipShare.Frame (MenuKey), which runs while the menu is open
             var sel = Selection(em);
             if (sel.Count > 0) { Make(em, sel); return; }
-            var chip = AimedChip(em);
-            if (!Ecs.IsNull(chip)) { IntoChip(em, chip); return; }
-            ShipShare.Toast(T("SC_Chip_NoSelection2", "Circuit Chip: select a circuit with the game's selection tool (G) and press {0}; or aim at a Circuit Chip and press {0} to update it from a blueprint").Replace("{0}", MakeKey.ToString()));
+            // 0.42.4 (Andre): K aimed at a chip no longer arms it — K opens the Wrench's panel now (Wrench.cs), and that panel has the
+            // "Fill from a blueprint" button. With nothing selected the Wrench says what to do.
+            if (Wrench.GarageKey != MakeKey)
+            {
+                var chip = AimedChip(em);
+                if (!Ecs.IsNull(chip)) { IntoChip(em, chip); return; }
+                ShipShare.Toast(T("SC_Chip_NoSelection2", "Circuit Chip: select a circuit with the game's selection tool (G) and press {0}; or aim at a Circuit Chip and press {0} to update it from a blueprint").Replace("{0}", MakeKey.ToString()));
+            }
         }
         /// <summary>0.39.0: the Wrench's panel of a chip — "Fill from a blueprint" (what K does aimed at the chip).</summary>
         public static void WrenchFill(EntityManager em, Entity chip)

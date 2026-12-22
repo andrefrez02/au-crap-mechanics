@@ -480,6 +480,21 @@ def blocks():
                                  levers=dict({"Knob": ("knob", (0, 0, -150), (0, 0, 150), (0.028, 0, 0.1, (0, 0, 0.007)))}, **{"Switch": SW_BEARING["switch"]}, **KNOB_MIN, **SPRING_IN, **KNOB_ARM3),
                                  paint_extras=("ArmPaint",),
                                  box_collider=[((0, (_mv.ARM3_BASE_TOP - 0.25) / 2, 0), (0.5, _mv.ARM3_BASE_TOP + 0.25, 0.5))])
+    # 0.42.4 (2Cent: "the slip ring positioned inside the arm bearing (or any other type of bearing), similar to a 'bearing with slip ring'";
+    # Andre: all of them but the mini): Arm Bearing / Arm Bearing 3-Axis with Slip Ring. The Arm Bearing's list with the ring's 4 ports
+    # between the pass-through ones and the angle output, as on SC_BearingRing: [stem ports] + 4 inputs + 4 pass-through + 4 ring + angle
+    # output + side input; SlipRings counts from the end (8 "pass-through" = base 4 + ring 4) and the arm's from the front. The top quarter
+    # is the ring plate (two extras, the last two), drawn with the head (turned and leaned) by RingVisual. +4 kg like the Bearing with Slip Ring.
+    r["SC_BearingArmRing"] = prefab("SC_BearingArmRing", (0.5, 0.5, 0.5), 49, [(0, fs["-Y"]), (3, fs["+Y"])],
+                                    ARM_PORTS + [((x, -0.1875, z), 3, 10) for x, z in ((-0.0625, -0.0625), (0.0625, -0.0625), (0.0625, 0.0625), (-0.0625, 0.0625))] + PASSAGE_4 + RING_PORTS + EXIT_ANG + SIDE_IN,
+                                    levers=dict({"Knob": ("knob", (0, 0, -150), (0, 0, 150), (0.028, 0, 0.1, (0, 0, 0.007)))}, **{"Switch": SW_BEARING["switch"]}, **KNOB_MIN, **SPRING_IN, **KNOB_ARM),
+                                    paint_extras=("ArmPaint", "RingPaint"),
+                                    box_collider=[((0, (abt - 0.25) / 2, 0), (0.5, abt + 0.25, 0.5)), ((0, (abt + _mv.RING_ARM_CHEEK_TOP) / 2, 0), (0.5, _mv.RING_ARM_CHEEK_TOP - abt, 0.25))])
+    r["SC_BearingArm3Ring"] = prefab("SC_BearingArm3Ring", (0.5, 0.5, 0.5), 54, [(0, fs["-Y"]), (3, fs["+Y"])],
+                                     ARM3_PORTS + [((x, -0.1875, z), 3, 10) for x, z in ((-0.0625, -0.0625), (0.0625, -0.0625), (0.0625, 0.0625), (-0.0625, 0.0625))] + PASSAGE_4 + RING_PORTS + EXIT_ANG + SIDE_IN,
+                                     levers=dict({"Knob": ("knob", (0, 0, -150), (0, 0, 150), (0.028, 0, 0.1, (0, 0, 0.007)))}, **{"Switch": SW_BEARING["switch"]}, **KNOB_MIN, **SPRING_IN, **KNOB_ARM3),
+                                     paint_extras=("ArmPaint", "RingPaint"),
+                                     box_collider=[((0, (_mv.ARM3_BASE_TOP - 0.25) / 2, 0), (0.5, _mv.ARM3_BASE_TOP + 0.25, 0.5))])
     # motors: size of the Rechargeable Batteries of the same level (Andre, 25/09: the thruster-sized ones were oversized);
     # mass, consumption and force stay those of the Electric Thrusters. Glue on all 6 faces. Face +X, bottom row:
     # input and power at the -Z corner (side by side, like the thruster), output at the +Z corner.
@@ -1255,7 +1270,7 @@ def _mesh(d, guid):
 # The ones that are already symmetric (or depend on game parts) point to themselves: pedal, steering wheel, turret seat, tanks.
 TO_MIRROR = ["SC_Piston", "SC_MiniPiston", "SC_MiniBearing", "SC_Bearing", "SC_MotorSmall", "SC_MotorMedium", "SC_MotorLarge",   # 0.20.0: + single piston, minis
             "SC_MotorFuelSmall", "SC_MotorFuelMedium", "SC_MotorFuelLarge", "SC_Recoupler", "SC_Differential", "SC_ShaftReverser",
-            "SC_SingleCellBattery", "SC_LongRangeTransmitter", "SC_SolarPanelMini", "SC_Beacon"] + [n for n, _, _ in WHEELS] + ["SC_BearingRing", "SC_BearingArm3", "SC_Gyroscope", "SC_ReactionWheel", "SC_BearingArm"]   # 0.31.36: Bearing with Slip Ring (last, so the order of the others stays)   # 0.19.0; 0.19.2: beacon + wheels; 0.27.0: the wheels were missing from the list (the game still had their 0.19 "... M" prefabs)
+            "SC_SingleCellBattery", "SC_LongRangeTransmitter", "SC_SolarPanelMini", "SC_Beacon"] + [n for n, _, _ in WHEELS] + ["SC_BearingRing", "SC_BearingArm3", "SC_Gyroscope", "SC_ReactionWheel", "SC_BearingArm", "SC_BearingArmRing", "SC_BearingArm3Ring"]   # 0.31.36: Bearing with Slip Ring (last, so the order of the others stays)   # 0.19.0; 0.19.2: beacon + wheels; 0.27.0: the wheels were missing from the list (the game still had their 0.19 "... M" prefabs)
 S_COL_CONVX_ = -1838397108
 NO_MIRROR = ["ce137a3da99fda244ac2396b5fcd1c7c", M_BATTERY_IND]   # meshes the M version keeps (Wireless Transmitter screen, like the game's M; 0.19.14: battery charge bar — the game scales x from 0 to 1 from the position, mirrored it ended up outside the block, like the game's M doesn't mirror it)
 
@@ -1375,7 +1390,7 @@ if __name__ == "__main__":
         meta = os.path.join(folder, name + ".prefab.meta")
         if not os.path.exists(meta):
             # 0.32.0: the new blocks get a GUID from the name too (deterministic); the older ones already have their .meta
-            g = hashlib.md5(("crapmechanics|prefab|" + name).encode()).hexdigest() if name.endswith(" M") or name in ("SC_RemoteComputer", "SC_PhoneDock", "SC_BearingRing", "SC_PilotSeat", "SC_Gyroscope", "SC_ReactionWheel", "SC_Suspension", "SC_Stabilizer", "SC_BearingArm", "SC_MiniStabilizer", "SC_BearingArm3", "SC_WheelRail", "SC_Wrench", "SC_WrenchRack") or name.startswith(("SC_RubberTile", "SC_RubberRamp", "SC_RubberBlock", "SC_CircuitChip", "SC_ChipPin")) else uuid.uuid4().hex
+            g = hashlib.md5(("crapmechanics|prefab|" + name).encode()).hexdigest() if name.endswith(" M") or name in ("SC_RemoteComputer", "SC_PhoneDock", "SC_BearingRing", "SC_PilotSeat", "SC_Gyroscope", "SC_ReactionWheel", "SC_Suspension", "SC_Stabilizer", "SC_BearingArm", "SC_BearingArmRing", "SC_BearingArm3Ring", "SC_MiniStabilizer", "SC_BearingArm3", "SC_WheelRail", "SC_Wrench", "SC_WrenchRack") or name.startswith(("SC_RubberTile", "SC_RubberRamp", "SC_RubberBlock", "SC_CircuitChip", "SC_ChipPin")) else uuid.uuid4().hex
             with open(meta, "w", newline="\n") as f:
                 f.write("fileFormatVersion: 2\nguid: %s\nPrefabImporter:\n  externalObjects: {}\n  userData: \n  assetBundleName: \n  assetBundleVariant: \n" % g)
         print(name, len(txt), "bytes")

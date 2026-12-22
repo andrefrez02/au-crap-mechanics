@@ -40,16 +40,22 @@ namespace CrapMechanics
         const float ArmVisY = 0.004f;   // models_v2.ARM_VIS_Y: where the two arm renderers sit (how they are told from the body)
         /// <summary>The arm's two ports come first in the prefab's list.</summary>
         public static int ArmPorts(string name) => name == null ? 0 : name.StartsWith("SC_BearingArm3") ? 4 : name.StartsWith("SC_BearingArm") ? 2 : 0;   // 0.38.20: the 3-Axis has 4
-        static bool armHashOk; static ulong hashArm, hashArmM, hashArm3, hashArm3M;
-        static void ArmHashes() { if (armHashOk) return; hashArm = Ecs.HashPrefab("SC_BearingArm"); hashArmM = Ecs.HashPrefab("SC_BearingArm M"); hashArm3 = Ecs.HashPrefab("SC_BearingArm3"); hashArm3M = Ecs.HashPrefab("SC_BearingArm3 M"); armHashOk = true; }
+        static bool armHashOk; static ulong hashArm, hashArmM, hashArm3, hashArm3M, hashArmR, hashArmRM, hashArm3R, hashArm3RM;
+        static void ArmHashes()
+        {
+            if (armHashOk) return;
+            hashArm = Ecs.HashPrefab("SC_BearingArm"); hashArmM = Ecs.HashPrefab("SC_BearingArm M"); hashArm3 = Ecs.HashPrefab("SC_BearingArm3"); hashArm3M = Ecs.HashPrefab("SC_BearingArm3 M");
+            hashArmR = Ecs.HashPrefab("SC_BearingArmRing"); hashArmRM = Ecs.HashPrefab("SC_BearingArmRing M"); hashArm3R = Ecs.HashPrefab("SC_BearingArm3Ring"); hashArm3RM = Ecs.HashPrefab("SC_BearingArm3Ring M");   // 0.42.4
+            armHashOk = true;
+        }
         public static bool IsArmBlock(EntityManager em, Entity block)
         {
-            try { ArmHashes(); ulong h = Ecs.Prefab(em, block); return h == hashArm || h == hashArmM || h == hashArm3 || h == hashArm3M; }
+            try { ArmHashes(); ulong h = Ecs.Prefab(em, block); return h == hashArm || h == hashArmM || h == hashArm3 || h == hashArm3M || h == hashArmR || h == hashArmRM || h == hashArm3R || h == hashArm3RM; }
             catch (Exception) { return false; }
         }
         public static bool IsArm3Block(EntityManager em, Entity block)
         {
-            try { ArmHashes(); ulong h = Ecs.Prefab(em, block); return h == hashArm3 || h == hashArm3M; }
+            try { ArmHashes(); ulong h = Ecs.Prefab(em, block); return h == hashArm3 || h == hashArm3M || h == hashArm3R || h == hashArm3RM; }
             catch (Exception) { return false; }
         }
         /// <summary>0.38.20: the lean of the 3-Axis's stem as a rotation in the block's space: about X by a1 (towards +Z), then about Z by
