@@ -1,3 +1,19 @@
+Version 0.42.6
+
+Same asset bundle as 0.42.5 (no Modkit Build needed).
+Start angle (2Cent: "I just want to make sure that the mech has a certain stance if it just stands still"): a third choice, Always. A signal of 0, or none, holds the head at the start angle for the whole flight; +1 still goes to MAX and -1 to MIN, and the -1..1 angle output uses the same scale. "At launch" is the old behaviour (until the first signal that is not 0).
+Start angle on the Arm Bearings: one number per axis - the head's turn and the stem's lean (Arm Bearing), turn, forward/back and sideways (Arm Bearing 3-Axis), with and without slip ring. A lean set to Free or Locked ignores it. At the launch every bearing waits for the last one to be released and they all take their stance together.
+Pilot Seat (2Cent): angle or speed for each mouse axis, in the Wrench (left/right and up/down). Not chosen = the switch on the seat rules both, as before.
+Fixes at the start of the simulation and whenever the game rebuilds the ship's parts:
+- a servo bearing held at an angle was welded at its garage angle until the next frame when its parts were rebuilt: with many physics ticks in one frame it was yanked to 0 and back.
+- Rigid, the brake and a locked shaft weld the head on its axis, at the angle it is at (they kept any position error of that moment, again at every rebuild).
+- the free stem of the Arm Bearings no longer drifts off its base when its limits or its held axis change, and a locked or spring head on it goes back to its own 0.
+- a time rewind, or a launch after one, no longer starts from the lean and the start angle state of the moment before.
+- bearings with a slip ring separate before any bearing is released.
+- a Rigid head counts as a weld for the solver, a free stem no longer does.
+- in the garage the slip ring goes back to its place after every flight (an error stopped it at the first ring).
+Wrench: Copy / Paste between a block and its mirrored version no longer swaps MAX and MIN (bearings, Gyroscope, Reaction Wheel, Pilot Seat).
+
 Version 0.42.5
 
 Needs the new asset bundle (Modkit Build): the Arm Bearings with Slip Ring and the fixed ring disc come with it.

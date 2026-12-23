@@ -215,6 +215,7 @@ namespace CrapMechanics
             // 0.39.0: the lean's mode (Wrench, Advanced): LOCKED holds the lock angle, FREE / AUTO without a signal = free stem (ArmFree.cs)
             int freeAxes = 0;
             if (j.armMode1 == AxisLocked) { goal = Math.Max(-minR, Math.Min(maxR, j.armLock1)); from = " (locked)"; j.armNoSig1 = 0f; }
+            else if (ArmStart(j, j.armMode1, j.armStart1, has1, sig, maxR, minR, ref j.armStartRel1, ref j.armStartRelTick1, ref j.armNoSig1, ref goal)) from += " (start angle " + j.armStart1.ToString("0") + ")";   // 0.42.6
             else if (ArmAxisFree(j, j.armMode1, has1, ref j.armNoSig1, dt)) freeAxes |= 1;
             if (Math.Abs(goal - j.armGoal) > 1e-4f)
             {
@@ -229,6 +230,7 @@ namespace CrapMechanics
                 if (!Ecs.IsNull(j.armIn2) && Ecs.ReadInput(em, j.armIn2, out var v2, out _, out _)) { sig2 = Math.Max(-1f, Math.Min(1f, v2)); has2 = true; }
                 float goal2 = sig2 >= 0f ? sig2 * max2 : sig2 * min2;
                 if (j.armMode2 == AxisLocked) { goal2 = Math.Max(-min2, Math.Min(max2, j.armLock2)); j.armNoSig2 = 0f; }
+                else if (ArmStart(j, j.armMode2, j.armStart2, has2, sig2, max2, min2, ref j.armStartRel2, ref j.armStartRelTick2, ref j.armNoSig2, ref goal2)) { }   // 0.42.6
                 else if (ArmAxisFree(j, j.armMode2, has2, ref j.armNoSig2, dt)) freeAxes |= 2;
                 if (Math.Abs(goal2 - j.arm2Goal) > 1e-4f) j.arm2Goal = goal2;
             }
@@ -240,7 +242,7 @@ namespace CrapMechanics
                 if (!Ecs.IsNull(j.armOut2))
                 {
                     bool degrees = Knobs.AngleDegrees(em, j.block, j.swAng);
-                    float o2 = degrees ? j.arm2Cmd * 57.29578f : (j.arm2Cmd >= 0f ? (max2 > 1e-3f ? j.arm2Cmd / max2 : 0f) : (min2 > 1e-3f ? j.arm2Cmd / min2 : 0f));
+                    float o2 = degrees ? j.arm2Cmd * 57.29578f : ArmSignalOf(j.arm2Cmd, ArmZero(j, j.armMode2, j.armStart2, max2, min2), max2, min2);
                     if (!degrees) o2 = Math.Max(-1f, Math.Min(1f, o2));
                     if (float.IsNaN(j.arm2LastOut) || Math.Abs(o2 - j.arm2LastOut) >= 1e-4f) { j.arm2LastOut = o2; Ecs.WritePort(em, j.armOut2, o2); }
                 }
@@ -252,7 +254,7 @@ namespace CrapMechanics
         static void WriteArmOut(EntityManager em, Joint j, float maxR, float minR)
         {
             bool degrees = Knobs.AngleDegrees(em, j.block, j.swAng);
-            float o = degrees ? j.armCmd * 57.29578f : (j.armCmd >= 0f ? (maxR > 1e-3f ? j.armCmd / maxR : 0f) : (minR > 1e-3f ? j.armCmd / minR : 0f));
+            float o = degrees ? j.armCmd * 57.29578f : ArmSignalOf(j.armCmd, ArmZero(j, j.armMode1, j.armStart1, maxR, minR), maxR, minR);
             if (!degrees) o = Math.Max(-1f, Math.Min(1f, o));
             if (float.IsNaN(j.armLastOut) || Math.Abs(o - j.armLastOut) >= 1e-4f) { j.armLastOut = o; Ecs.WritePort(em, j.armOut, o); }
         }
@@ -339,6 +341,7 @@ namespace CrapMechanics
             var fr = j.fa;
             // the rigid servo's weld carries the servo's angle in frame A (ServoAdvance): keep it
             if (j.mode == 2 && Rigid && j.angCmdOk) fr = new BodyFrame { Axis = j.fa.Axis, Position = j.fa.Position, PerpendicularAxis = Ecs.Rot(quaternion.AxisAngle(j.fa.Axis, j.angCmd), j.fa.PerpendicularAxis) };
+            else if (j.mode == 3 && j.lockAngOk) fr = Turned(j.fa, j.lockAng);   // 0.42.6
             pj->m_BodyAFromJoint = fr; pj->m_Version++;
             // 0.36.1 (Andre's first flight: "the block on the tip of the joint is not in the right place" — the head leaned and what was glued
             // on it stayed upright): a bearing also has two support points on its axis, one metre each side of the face ([Bearing]

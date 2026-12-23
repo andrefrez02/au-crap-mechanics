@@ -33,10 +33,14 @@ namespace CrapMechanics
     /// locked or on its spring: a head driven by a shaft or a servo signal takes the stem back to the servo behaviour (logged).</summary>
     internal partial class Joint
     {
-        public bool armFree, spinLock, spinRigid, startOn, startReleased; public float startRad, startDeg;   // 0.42.2: start angle (Wrench)
+        public bool armFree, spinLock, spinRigid, startOn, startReleased; public float startDeg;   // 0.42.2: start angle (Wrench)
+        public bool startHold, startGo; public int startRelTick = -1;   // 0.42.6: startHold = 0 IS the start angle; startGo = the launch queue is done, every bearing takes its stance together
+        public float lockAng; public bool lockAngOk;   // 0.42.6: mode 3 (Rigid, brake, shaft conflict): the head's angle the weld holds
+        public float armFreePsi;   // 0.42.6: the head's turn the free stem's lock / spring holds
         public int armFreeAxes, armFreeSpin = -9, armMode1, armMode2; public float armLock1, armLock2, tBearingCfg = 9f;
         public float armNoSig1, armNoSig2, armFreeKey = float.NaN; public bool armSigNow1, armSigNow2, armFreeLogged, armFreeRefused;
-        public float3 armStemB; public bool armOwnJ2, armOwnJ3;
+        public float armStart1, armStart2, armPsiGoal; public bool armStartRel1, armStartRel2; public int armStartRelTick1 = -1, armStartRelTick2 = -1;   // 0.42.6: the leans' own start angles (degrees)
+        public bool spinRigidNow; public float3 armStemB; public bool armOwnJ2, armOwnJ3;
     }
 
     internal static partial class JointSystem
@@ -55,6 +59,7 @@ namespace CrapMechanics
                 j.spinRigid = j.spinLock && v >= 1.5f;   // 0.42.4 (2Cent: "disabled COMPLETELY rather than just having its rotation locked"): Rigid = a fixed joint, no servo
                 // 0.42.2 (2Cent: "set an initial angle so that at startup the bearing rotates to this position and holds it until a signal is sent")
                 j.startOn = !j.spin && Knobs.StoredValue(em, j.block, "starton", out v) && v >= 0.5f;
+                j.startHold = j.startOn && v >= 1.5f;   // 0.42.6 (2Cent: "the mech has a certain stance if it just stands still"): signal 0 = the start angle, always
                 j.startDeg = Knobs.StoredOr(em, j.block, "startdeg", 0f);
                 // 0.40.0: the input switch left the model: the Wrench's "inp" picks the bottom / side input
                 if (Ecs.IsNull(Knobs.FindInSwitch(em, j.block))) JointInputs.Apply(em, j.block, j.name, Knobs.StoredOr(em, j.block, "inp", 0f) >= 0.5f);
@@ -63,6 +68,7 @@ namespace CrapMechanics
                 j.armMode2 = Knobs.StoredValue(em, j.block, "arm2mode", out v) ? (int)Math.Round(v) : AxisAuto;
                 j.armLock1 = Knobs.StoredValue(em, j.block, "arm1lock", out v) ? v * 0.017453292f : 0f;
                 j.armLock2 = Knobs.StoredValue(em, j.block, "arm2lock", out v) ? v * 0.017453292f : 0f;
+                j.armStart1 = Knobs.StoredOr(em, j.block, "arm1start", 0f); j.armStart2 = Knobs.StoredOr(em, j.block, "arm2start", 0f);   // 0.42.6
             }
             catch (Exception) { }
         }
@@ -77,6 +83,32 @@ namespace CrapMechanics
             return !has && noSig >= ArmFreeDelay;
         }
 
+        /// <summary>0.42.6 (Andre: the start angle for the Arm Bearings' leans too, one number per axis): the angle (rad) that 0 on this lean's input means
+        /// with the Start angle on "Always"; 0 otherwise. Free and Locked leans don't use it.</summary>
+        static float ArmZero(Joint j, int mode, float deg, float max, float min) =>
+            j.startOn && j.startHold && j.startGo && mode != AxisFree && mode != AxisLocked ? Math.Max(-min, Math.Min(max, deg * 0.017453292f)) : 0f;
+        /// <summary>0.42.6: signal (-1..1) -> lean: 0 = `zero`, +1 = MAX, -1 = MIN; and the way back, for the output.</summary>
+        static float ArmLeanOf(float s, float zero, float max, float min) => zero + s * (s >= 0f ? max - zero : min + zero);
+        static float ArmSignalOf(float lean, float zero, float max, float min)
+        {
+            float d = lean - zero, g = d >= 0f ? max - zero : min + zero;
+            return g > 1e-3f ? Math.Max(-1f, Math.Min(1f, d / g)) : 0f;
+        }
+        /// <summary>0.42.6: does the start angle hold this lean now? (then nothing on the input does not make it free). "At launch" ends, per axis, at
+        /// its first signal that is not 0. Until the launch queue is done the stem waits upright, like the head at its 0.</summary>
+        static bool ArmStart(Joint j, int mode, float deg, bool has, float sig, float max, float min, ref bool released, ref int relTick, ref float noSig, ref float goal)
+        {
+            if (!j.startOn || mode == AxisFree || mode == AxisLocked) return false;
+            if (!j.startHold)
+            {
+                if (!released && has && Math.Abs(sig) > 0.001f) { released = true; relTick = lastTick; }
+                if (released) return false;
+                goal = j.startGo ? Math.Max(-min, Math.Min(max, deg * 0.017453292f)) : 0f;
+            }
+            else goal = ArmLeanOf(has ? sig : 0f, ArmZero(j, mode, deg, max, min), max, min);
+            noSig = 0f; return true;
+        }
+
         /// <summary>The head's turn as the free joint sees it (from the bearing's mode of the last frame): 0 free, 1 locked, 2 spring, -1 driven.</summary>
         static int ArmSpinKind(Joint j, int mode, string origin)
         {
@@ -84,6 +116,8 @@ namespace CrapMechanics
             if (mode == 2 && origin != null && origin.StartsWith("spin locked", StringComparison.Ordinal)) return 1;
             if (mode == 3 && origin != null && origin.StartsWith("spin rigid", StringComparison.Ordinal)) return 1;   // 0.42.4: the free stem holds the head with a hard twist
             if (mode == 2 && origin != null && origin.StartsWith("spring:", StringComparison.Ordinal)) return 2;
+            // 0.42.6: held by the start angle with nothing on its input = held, like the lock: a lean set to Free stays free
+            if (mode == 2 && origin != null && (origin.StartsWith("start angle", StringComparison.Ordinal) || origin.StartsWith("no signal: the start angle", StringComparison.Ordinal))) return j.springHz > 0f ? 2 : 1;
             return -1;
         }
 
@@ -103,6 +137,13 @@ namespace CrapMechanics
             {
                 j.armFree = true; j.armFreeSpin = spin; j.armFreeKey = float.NaN;
                 j.armStemB = Ecs.Norm(j.fb.Axis);
+                ArmPsiStart(em, j); j.spinRigidNow = j.mode == 3; j.armPsiGoal = ServoInvert ? j.target : -j.target;
+            }
+            float psiOff = j.armFreePsi - j.armPsiGoal;
+            if (spin != 0 && !j.spinRigidNow && psiOff != 0f)   // 0.42.6: locked / spring / start angle = held at its own angle, reached at the servo's speed (it froze wherever the head was)
+            {
+                float step = SpeedOf(j) * dt, r = ArmRadius(em, j); if (ServoTipSpeed > 0f && r > 0.5f) step = Math.Min(step, ServoTipSpeed / r * dt);
+                j.armFreePsi = Math.Abs(psiOff) <= step ? j.armPsiGoal : j.armFreePsi - Math.Sign(psiOff) * step;
             }
             j.armFreeAxes = axes;
             ArmMeasure(em, j, out float m1, out float m2);
@@ -111,6 +152,7 @@ namespace CrapMechanics
             ArmLimits(j, out float max1, out float min1); Arm2Limits(j, out float max2, out float min2);
             float key = axes * 1000f + j.armFreeSpin * 100f + max1 * 7f + min1 * 11f + (j.arm3 ? max2 * 13f + min2 * 17f : 0f) + j.springHz * 3f
                         + ((axes & 1) == 0 ? (float)Math.Round(j.armCmd * 573f) * 0.37f : 0f) + ((axes & 2) == 0 && j.arm3 ? (float)Math.Round(j.arm2Cmd * 573f) * 0.53f : 0f);
+            if (spin != 0) key += (float)Math.Round(j.armFreePsi * 573f) * 0.71f;
             if (key != j.armFreeKey) { j.armFreeKey = key; ArmFreeWrite(em, j); }
         }
 
@@ -127,6 +169,42 @@ namespace CrapMechanics
                 a2 = j.arm3 ? (float)Math.Atan2(s.x, s.y) : 0f;
             }
             catch (Exception) { }
+        }
+
+        /// <summary>0.42.6: where the head's turn is held when the stem goes free (or its lock starts).</summary>
+        static void ArmPsiStart(EntityManager em, Joint j)
+        {
+            j.armFreePsi = 0f;
+            try { j.armFreePsi = j.mode == 3 && j.lockAngOk ? j.lockAng : j.mode == 2 && j.angCmdOk && j.angServo < 900f ? j.angCmd : ServoAngle(em, j); } catch (Exception) { }
+        }
+        /// <summary>0.42.6: the arm's command from the poses of the two blocks (works before the joint exists): after a time rewind the saved pose
+        /// has its own lean, and building side A with the command of a moment ago put the two sides apart.</summary>
+        static void ArmSync(EntityManager em, Joint j, bool force)
+        {
+            if (!j.arm) return;
+            try
+            {
+                Fits(em, j, out _, out _, out _, out _, out var eB, out _);
+                Ecs.Pose(em, j.block, out _, out var qb);
+                var s = Ecs.Rot(Ecs.Inv(qb), eB); float l = Ecs.Len(s); if (l < 1e-6f) return; s = Ecs.Div(s, l);
+                float m1 = (float)Math.Asin(Math.Max(-1f, Math.Min(1f, s.z))), m2 = j.arm3 ? (float)Math.Atan2(s.x, s.y) : 0f;
+                if (float.IsNaN(m1) || float.IsNaN(m2)) return;
+                if (!force && !j.armFree && (j.springHz > 0f || Math.Abs(m1 - j.armCmd) < 0.35f && Math.Abs(m2 - j.arm2Cmd) < 0.35f)) return;   // (a spring gives: its command stays)
+                j.armCmd = m1; j.arm2Cmd = m2; j.armVel = j.arm2Vel = 0f;
+            }
+            catch (Exception) { }
+        }
+        /// <summary>0.42.6: a bearing about to start from its garage pose — nothing of an earlier flight (or of the time before a rewind) stays:
+        /// the stem's command, the start angle, the servo's angle and the settings read.</summary>
+        static void BearingFresh(Joint j)
+        {
+            if (j.kind != Kind.Bearing) return;
+            j.armCmd = j.armVel = j.armGoal = j.arm2Cmd = j.arm2Vel = j.arm2Goal = 0f; j.armNoSig1 = j.armNoSig2 = 0f; j.armDrawn = float.NaN; j.armLastOut = j.arm2LastOut = float.NaN;
+            j.armFree = false; j.armFreeKey = float.NaN; j.armFreeSpin = -9; j.armFreePsi = 0f; j.armFreeRefused = false;
+            j.armStartRel1 = j.armStartRel2 = false; j.armStartRelTick1 = j.armStartRelTick2 = -1; j.armPsiGoal = 0f;
+            j.startReleased = false; j.startGo = false; j.startRelTick = -1; j.lockAngOk = false; j.lockAng = 0f;
+            j.angCmdOk = false; j.angCmd = 0f; j.angVelCmd = 0f; j.angServo = 999f; j.angCont = 0f; j.tickFrame = -10;
+            j.tBearingCfg = 9f; j.diagDone = false; j.diagT = 0f;
         }
 
         /// <summary>v turned by the smallest rotation that takes a to b (all unit vectors).</summary>
@@ -150,7 +228,12 @@ namespace CrapMechanics
             var pb = Swing(aW, sW, pa); pb = Ecs.Norm(Ecs.Sub(pb, Ecs.Mul(sW, Ecs.Dot(pb, sW))));
             fa = Ecs.Frame(em, j.partA, pivW, aW, pa);
             fb = Ecs.Frame(em, j.partB, pivW, sW, pb);
+            // 0.42.6: the pivot on the head's side is the one of the FIT, not wherever the two parts are now: every rewrite used to take the error
+            // of that moment as the new right, and the stem walked off its base little by little
+            fb.Position = StemPivotB(j);
         }
+        /// <summary>0.42.6: the arm's pivot in the head's part, from the joint's own fit (the face's point, down the stem).</summary>
+        static float3 StemPivotB(Joint j) => Ecs.Sub(j.fb.Position, Ecs.Mul(Ecs.Norm(j.fb.Axis), j.middle - (j.arm3 ? Arm3PivotY : ArmPivotY) * j.scale));
 
         static Constraint hardBall; static bool hardOk;
         static void Hard()
@@ -205,6 +288,13 @@ namespace CrapMechanics
                 }
                 // main: ball at the pivot + the range's cone + the head's turn
                 PairFrames(em, j, pivW, c, sW, out var fa, out var fb);
+                {
+                    // 0.42.6: the head's turn is held at armFreePsi from the garage fit (it was "0 = as it is now", again at every rewrite)
+                    var sI = Ecs.Norm(Dir(a1, a2)); var hx = Ecs.Rot(quaternion.AxisAngle(sI, j.armFreePsi), Ecs.Rot(qb, Ecs.Rot(ArmLean(a1, a2), Ecs.UX)));
+                    var cN = Ecs.Norm(c); var px = Swing(sI, cN, hx); px = Ecs.Norm(Ecs.Sub(px, Ecs.Mul(cN, Ecs.Dot(px, cN))));
+                    fa = Ecs.Frame(em, j.partA, pivW, cN, px);
+                    fb.Axis = j.fb.Axis; fb.PerpendicularAxis = j.fb.PerpendicularAxis;
+                }
                 var main = PhysicsJoint.CreateBallAndSocket(fa.Position, fb.Position);
                 main.m_BodyAFromJoint = fa; main.m_BodyBFromJoint = fb;
                 var cs = main.m_Constraints;
@@ -303,14 +393,15 @@ namespace CrapMechanics
 
         /// <summary>ActiveBearing, after the head's mode is decided: while the stem is free the free joint stays (the head's turn only changes
         /// its third constraint). true = handled, the caller stops here.</summary>
-        static bool ArmFreeHold(EntityManager em, Joint j, int mode, float impulse, string origin)
+        static bool ArmFreeHold(EntityManager em, Joint j, int mode, float impulse, string origin, float target)
         {
             if (!j.armFree) return false;
             int spin = ArmSpinKind(j, mode, origin);
             if (spin < 0) { ArmFreeExit(em, j, "the head is driven: " + origin); return false; }
-            if (spin != j.armFreeSpin) { j.armFreeSpin = spin; j.armFreeKey = float.NaN; ArmFreeWrite(em, j); }
+            j.spinRigidNow = mode == 3; j.armPsiGoal = ServoInvert ? target : -target;
+            if (spin != j.armFreeSpin) { if (spin != 0) { j.mode = 0; ArmPsiStart(em, j); } j.armFreeSpin = spin; j.armFreeKey = float.NaN; ArmFreeWrite(em, j); }
             if (mode != j.mode || origin != j.modeOrigin) ModLog.Info(j.name + " " + j.block.Index + ": head " + (spin == 1 ? "locked" : spin == 2 ? "on its spring" : "free") + " with the stem free (" + origin + ")");
-            j.mode = mode; j.impulseMode = impulse; j.modeOrigin = origin; j.target = 0f; j.currentTarget = 0f;
+            j.mode = mode; j.impulseMode = impulse; j.modeOrigin = origin; j.target = target; j.currentTarget = 0f;
             return true;
         }
     }

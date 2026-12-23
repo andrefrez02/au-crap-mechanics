@@ -373,7 +373,7 @@ namespace CrapMechanics
                 if (Ecs.IsPart(em, Ecs.Parent(em, r0.block))) continue;   // flying: the flight draws it
                 if (!Write(em, r0.ent, r0.pos, r0.rot)) continue;
                 back++; one = r0.block;
-                if (all.TryGetValue(Ecs.K(r0.block), out var v)) v.angle = 0f; v.qNow = quaternion.identity;
+                if (all.TryGetValue(Ecs.K(r0.block), out var v)) { v.angle = 0f; v.qNow = quaternion.identity; }   // 0.42.6: the braces were missing — after a flight (no Vis left) this threw and the pass stopped at the first ring
             }
             foreach (var k in gone) restOf.Remove(k);
             if (back > 0) ModLog.Info("built-in ring: back in the garage — " + back + " renderer(s) of the ring put back where the block has them (block " + one.Index + ")");

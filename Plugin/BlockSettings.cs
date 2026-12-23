@@ -117,10 +117,16 @@ namespace CrapMechanics
             if (vanilla.ContainsKey(h)) return VanillaOf(em, block, bn, host);   // 0.41.0
             Ecs.Pose(em, block, out var bp, out var br); var bi = Ecs.Inv(br);
             var seen = new HashSet<long>(); var acts = new List<(Entity e, float3 l)>();
+            // 0.42.6 (2Cent: "copying settings from one bearing to a mirrored one, the maximum and minimum angles are pasted incorrectly"): the
+            // rows are matched by their place in this list, and a mirrored block has its knobs left-right swapped, so MAX landed on MIN (the same
+            // on the Gyroscope, the Reaction Wheel and the Pilot Seat). Mirrored blocks are read in the normal one's order now. Not the Remote
+            // Computer: its mirrored version keeps its rows' left-to-right order.
+            bool flipX = NameOf(h).EndsWith(" M", StringComparison.Ordinal) && bn != "SC_RemoteComputer";
             void Add(Entity f)
             {
                 if (Ecs.IsNull(f) || !Ecs.Alive(em, f) || !Ecs.HasC(em, f, tiData) || !seen.Add(Ecs.K(f))) return;
                 float3 l; try { l = Ecs.Rot(bi, Ecs.Sub(Ecs.Position(em, f), bp)); } catch (Exception) { l = new float3(); }
+                if (flipX) l.x = -l.x;
                 acts.Add((f, l));
             }
             try { foreach (var f in BeaconIcon.ActionablesOf(em, block)) Add(f); } catch (Exception) { }
@@ -202,9 +208,24 @@ namespace CrapMechanics
                                   tip = T("SC_Wrench_SpinLockTip2", "Free: with nothing on its inputs the head turns freely (as always). Locked: the servo holds it at 0, like a constant 0 on the input (a heavy load can make it give a little). Rigid: it is fixed where it is, as if welded, with no servo at all. A signal always wins.") });
             if (bearing)
             {
-                string stTip = T("SC_Wrench_StartTip2", "At the launch the head turns to this angle (from its own zero, + = the MAX side; kept within the servo's MAX / MIN) and holds it until the first signal that is not 0 arrives; from then on it is a normal servo, from its usual zero (not an offset). Counts from the next launch.");
-                l.Add(new Entry { id = "starton", suffix = "starton", kind = K.Toggle, advanced = true, def = 0f, label = T("SC_Wrench_StartOn", "Start angle"), tip = stTip });
-                l.Add(new Entry { id = "startdeg", suffix = "startdeg", kind = K.Number, advanced = true, def = 0f, min = -360f, max = 360f, step = 1f, unit = "°", label = T("SC_Wrench_StartDeg", "Start angle value"), tip = stTip });
+                bool arm3B = ArmBase(bn) == "SC_BearingArm3", armB = arm3B || ArmBase(bn) == "SC_BearingArm";
+                string stTip = T("SC_Wrench_StartTip3", "Off: the usual servo. At launch: the head turns to this angle (from its own zero, + = the MAX side; kept within the servo's MAX / MIN) and holds it until the first signal that is not 0; from then on it is a normal servo, from its usual zero. Always (0 = this angle): a signal of 0, or none, holds the head at this angle for the whole flight; +1 still goes to MAX and -1 to MIN.");
+                l.Add(new Entry { id = "starton", suffix = "starton", kind = K.Choice, advanced = true, def = 0f, options = new[] { T("SC_Wrench_StartOff", "Off"), T("SC_Wrench_StartLaunch", "At launch"), T("SC_Wrench_StartAlways", "Always") }, label = T("SC_Wrench_StartOn", "Start angle"), tip = stTip });   // 0.42.6: + Always
+                l.Add(new Entry { id = "startdeg", suffix = "startdeg", kind = K.Number, advanced = true, def = 0f, min = -360f, max = 360f, step = 1f, unit = "°", label = armB ? T("SC_Wrench_StartTurn", "Start angle: turn") : T("SC_Wrench_StartDeg", "Start angle value"), tip = stTip });
+                if (armB)   // 0.42.6: one number per axis
+                {
+                    float lim = arm3B ? JointSystem.Arm3MaxDeg : 90f; string lnTip = T("SC_Wrench_StartLeanTip", "Where the stem leans with the Start angle on (limited by the MAX / MIN knobs of this lean). At launch: until this input's first signal that is not 0. Always: 0, or no signal, is this angle; +1 still goes to MAX and -1 to MIN. A lean set to Free or Locked ignores it.");
+                    l.Add(new Entry { id = "arm1start", suffix = "arm1start", kind = K.Number, advanced = true, def = 0f, min = -lim, max = lim, step = 1f, unit = "°", label = arm3B ? T("SC_Wrench_StartLean1", "Start angle: forward/back") : T("SC_Wrench_StartLean", "Start angle: lean"), tip = lnTip });
+                    if (arm3B) l.Add(new Entry { id = "arm2start", suffix = "arm2start", kind = K.Number, advanced = true, def = 0f, min = -lim, max = lim, step = 1f, unit = "°", label = T("SC_Wrench_StartLean2", "Start angle: sideways"), tip = lnTip });
+                }
+            }
+            if (bn == "SC_PilotSeat")
+            {
+                // 0.42.6: angle / speed per mouse axis
+                var pm = new[] { T("SC_Wrench_PilotSwitch", "Switch"), T("SC_Wrench_PilotAngle", "Angle"), T("SC_Wrench_PilotSpeed", "Speed") };
+                string ptip = T("SC_Wrench_PilotTip", "What this mouse axis sends. Switch: whatever the switch on the seat says, for both axes. Angle: the output stays where the mouse left it. Speed: the output follows how fast the mouse moves and goes back to 0 when it stops.");
+                l.Add(new Entry { id = "yawmode", suffix = "yawmode", kind = K.Choice, def = 0f, options = pm, tip = ptip, label = T("SC_Wrench_PilotYaw", "Mouse left/right (yaw)") });
+                l.Add(new Entry { id = "pitchmode", suffix = "pitchmode", kind = K.Choice, def = 0f, options = pm, tip = ptip, label = T("SC_Wrench_PilotPitch", "Mouse up/down (pitch)") });
             }
             if (bn == "SC_CircuitChip")
             {

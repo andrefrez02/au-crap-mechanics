@@ -30,6 +30,7 @@ namespace CrapMechanics
         public readonly float[] outs = { float.NaN, float.NaN, float.NaN, float.NaN }; public float tOut;
         public int hY = int.MinValue, hP = int.MinValue, hS = int.MinValue;
         public bool logged, inPart, clickLogged;
+        public bool angY, angP, axesOk; public int modeY, modeP; public float tMode = 9f;   // 0.42.6: angle / speed per axis (Wrench: 0 = the switch, 1 = angle, 2 = speed)
     }
 
     internal static partial class JointSystem
@@ -153,18 +154,10 @@ namespace CrapMechanics
                     if (mid && !p.midWas) { p.yaw = 0f; p.pitch = 0f; }   // middle button: back to the centre
                     p.midWas = mid;
                     float oy, op;
-                    if (p.angle)
-                    {
-                        p.yaw = Math.Max(-p.rangeY, Math.Min(p.rangeY, p.yaw + dy)); p.pitch = Math.Max(-p.rangeP, Math.Min(p.rangeP, p.pitch + dp));
-                        oy = p.yaw / p.rangeY; op = p.pitch / p.rangeP; p.vYaw = p.vPitch = 0f;
-                    }
-                    else
-                    {
-                        float k = PilotSmoothing <= 0f ? 1f : 1f - (float)Math.Exp(-dt / PilotSmoothing), idt = dt > 1e-4f ? 1f / dt : 0f;
-                        p.vYaw += (dy * idt - p.vYaw) * k; p.vPitch += (dp * idt - p.vPitch) * k;
-                        if (Math.Abs(p.vYaw) < 0.01f) p.vYaw = 0f; if (Math.Abs(p.vPitch) < 0.01f) p.vPitch = 0f;
-                        oy = Math.Max(-1f, Math.Min(1f, p.vYaw / p.rangeY)); op = Math.Max(-1f, Math.Min(1f, p.vPitch / p.rangeP));
-                    }
+                    // 0.42.6 (2Cent: "separate switches for speed or angle for each axis on the seat that reads mouse input")
+                    float k = PilotSmoothing <= 0f ? 1f : 1f - (float)Math.Exp(-dt / PilotSmoothing), idt = dt > 1e-4f ? 1f / dt : 0f;
+                    oy = PilotAxis(p.angY, dy, k, idt, p.rangeY, ref p.yaw, ref p.vYaw);
+                    op = PilotAxis(p.angP, dp, k, idt, p.rangeP, ref p.pitch, ref p.vPitch);
                     bool b1 = ActValue(em, p.b1) >= 0.5f || (PilotMouseButtons && l), b2 = ActValue(em, p.b2) >= 0.5f || (PilotMouseButtons && r);
                     if ((l || r) && !p.clickLogged) { p.clickLogged = true; ModLog.Info("pilot seat " + p.block.Index + ": first mouse click (" + (l ? "left" : "right") + ") — button " + (l ? "1" : "2") + (PilotMouseButtons ? " pressed" : " NOT pressed: [Pilot Seat] mouse_buttons is off")); }
                     p.tOut += dt; bool force = p.tOut >= 0.5f; if (force) p.tOut = 0f;
@@ -184,7 +177,7 @@ namespace CrapMechanics
                     FreeCursor = false;
                     try { Cursor.lockState = CursorLockMode.Locked; Cursor.visible = false; } catch (Exception) { }
                     pilotSatAt = UnityEngine.Time.unscaledTime; pilotRelocks = 0;
-                    ModLog.Info("pilot seat " + seated.block.Index + ": sat down — the mouse drives its outputs (" + (seated.angle ? "angle" : "speed") + " mode); " + TurretCursorKey + " shows the cursor, the middle button centres");
+                    ModLog.Info("pilot seat " + seated.block.Index + ": sat down — the mouse drives its outputs (" + "yaw " + (seated.angY ? "angle" : "speed") + ", pitch " + (seated.angP ? "angle" : "speed") + "); " + TurretCursorKey + " shows the cursor, the middle button centres");
                 }
                 else ModLog.Info("pilot seat: stood up");
                 SeatedPilot = seated;
@@ -217,6 +210,13 @@ namespace CrapMechanics
                 : tracked ? "in flight but it was not taken as seated (chair " + chair.Index + ") — please send this log" : "in flight but the mod is not following this block yet (chair " + chair.Index + ")"));
         }
 
+        /// <summary>0.42.6: one mouse axis to its output (-1..1): angle = the sum of the movement over the range, speed = degrees per second over it.</summary>
+        static float PilotAxis(bool angle, float d, float k, float idt, float range, ref float sum, ref float vel)
+        {
+            if (angle) { sum = Math.Max(-range, Math.Min(range, sum + d)); vel = 0f; return sum / range; }
+            vel += (d * idt - vel) * k; if (Math.Abs(vel) < 0.01f) vel = 0f; sum = 0f;
+            return Math.Max(-1f, Math.Min(1f, vel / range));
+        }
         /// <summary>The range knobs (10..180 degrees) and the angle / speed switch: kept by SCGuid (Knobs.Persist), with their pointer hints.</summary>
         static void PilotKnobs(EntityManager em, Pilot p)
         {
@@ -225,11 +225,19 @@ namespace CrapMechanics
             v = ActValue(em, p.kPitch);
             if (!float.IsNaN(v)) { v = Knobs.Persist(em, p.kPitch, p.block, v, "pitch"); p.rangeP = (float)Math.Round(10f + 170f * Math.Max(0f, Math.Min(1f, v))); }
             v = ActValue(em, p.sw);
-            if (!float.IsNaN(v)) { v = Knobs.Persist(em, p.sw, p.block, v, "sw"); bool a = !(v < 0.5f); if (a != p.angle) { p.angle = a; p.yaw = p.pitch = p.vYaw = p.vPitch = 0f; } }
-            int hy = (int)p.rangeY + (p.angle ? 0 : 1000), hp = (int)p.rangeP + (p.angle ? 0 : 1000), hs = p.angle ? 1 : 2;
-            if (hy != p.hY && !Ecs.IsNull(p.kYaw)) { p.hY = hy; Knobs.Hint(em, p.kYaw, (p.angle ? LocText("SC_PilotSeat_KnobYaw", "Yaw range: ±{0}°") : LocText("SC_PilotSeat_KnobYawSpeed", "Yaw: full output at {0}°/s")).Replace("{0}", ((int)p.rangeY).ToString())); }
-            if (hp != p.hP && !Ecs.IsNull(p.kPitch)) { p.hP = hp; Knobs.Hint(em, p.kPitch, (p.angle ? LocText("SC_PilotSeat_KnobPitch", "Pitch range: ±{0}°") : LocText("SC_PilotSeat_KnobPitchSpeed", "Pitch: full output at {0}°/s")).Replace("{0}", ((int)p.rangeP).ToString())); }
-            if (hs != p.hS && !Ecs.IsNull(p.sw)) { p.hS = hs; Knobs.Hint(em, p.sw, p.angle ? LocText("SC_PilotSeat_SwitchAngle", "Mouse out: angle") : LocText("SC_PilotSeat_SwitchSpeed", "Mouse out: speed")); }
+            if (!float.IsNaN(v)) { v = Knobs.Persist(em, p.sw, p.block, v, "sw"); p.angle = !(v < 0.5f); }
+            // 0.42.6: the Wrench's choice per axis; not chosen = the switch, which rules both as always
+            p.tMode += UnityEngine.Time.deltaTime;
+            if (p.tMode >= 0.25f)
+            { p.tMode = 0f; p.modeY = (int)Math.Round(Knobs.StoredOr(em, p.block, "yawmode", 0f)); p.modeP = (int)Math.Round(Knobs.StoredOr(em, p.block, "pitchmode", 0f)); }
+            bool ay = p.modeY == 0 ? p.angle : p.modeY == 1, ap = p.modeP == 0 ? p.angle : p.modeP == 1;
+            if (!p.axesOk || ay != p.angY) { p.angY = ay; p.yaw = p.vYaw = 0f; }
+            if (!p.axesOk || ap != p.angP) { p.angP = ap; p.pitch = p.vPitch = 0f; }
+            p.axesOk = true;
+            int hy = (int)p.rangeY + (p.angY ? 0 : 1000), hp = (int)p.rangeP + (p.angP ? 0 : 1000), hs = (p.angle ? 1 : 2) + (p.modeY != 0 && p.modeP != 0 ? 10 : p.modeY != 0 ? 20 : p.modeP != 0 ? 30 : 0);
+            if (hy != p.hY && !Ecs.IsNull(p.kYaw)) { p.hY = hy; Knobs.Hint(em, p.kYaw, (p.angY ? LocText("SC_PilotSeat_KnobYaw", "Yaw range: ±{0}°") : LocText("SC_PilotSeat_KnobYawSpeed", "Yaw: full output at {0}°/s")).Replace("{0}", ((int)p.rangeY).ToString())); }
+            if (hp != p.hP && !Ecs.IsNull(p.kPitch)) { p.hP = hp; Knobs.Hint(em, p.kPitch, (p.angP ? LocText("SC_PilotSeat_KnobPitch", "Pitch range: ±{0}°") : LocText("SC_PilotSeat_KnobPitchSpeed", "Pitch: full output at {0}°/s")).Replace("{0}", ((int)p.rangeP).ToString())); }
+            if (hs != p.hS && !Ecs.IsNull(p.sw)) { p.hS = hs; Knobs.Hint(em, p.sw, p.modeY != 0 && p.modeP != 0 ? LocText("SC_PilotSeat_SwitchOff", "Not used: set in the Wrench") : (p.angle ? LocText("SC_PilotSeat_SwitchAngle", "Mouse out: angle") : LocText("SC_PilotSeat_SwitchSpeed", "Mouse out: speed")) + (p.modeY != 0 ? LocText("SC_PilotSeat_OnlyPitch", " (pitch)") : p.modeP != 0 ? LocText("SC_PilotSeat_OnlyYaw", " (yaw)") : "")); }
         }
 
         internal static void ForgetExtras() { pilots.Clear(); gyros.Clear(); wheels.Clear(); SeatedPilot = null; }

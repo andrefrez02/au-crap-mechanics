@@ -137,7 +137,8 @@ namespace CrapMechanics
             long k = Ecs.K(j.block);
             bool cand = j.state == 2 && !Ecs.IsNull(j.partA) && !Ecs.IsNull(j.partB) && j.partA.Index != j.partB.Index && !Ecs.IsNull(j.joint)
                      && j.tStart <= 0f && j.tPullT < 0f && !j.tilted && !j.moving
-                     && ((j.kind == Kind.Piston && !j.susp) || (j.kind == Kind.Bearing && j.mode == 2 && j.angCmdOk && j.angVelCmd == 0f && !ArmMoving(j) && j.springHz <= 0f));   // 0.36.0: an arm on the move is not a weld
+                     && ((j.kind == Kind.Piston && !j.susp) || (j.kind == Kind.Bearing && !j.armFree && !ArmMoving(j) && ((j.mode == 2 && j.angCmdOk && j.angVelCmd == 0f && j.springHz <= 0f) || (j.mode == 3 && j.impulseMode == -5f && j.lockAngOk))));   // 0.42.6: Rigid is a weld too, and a FREE stem never is
+                       // 0.36.0: an arm on the move is not a weld
             if (!cand) { lockStates.Remove(k); return false; }
             int frame = lockFrame; float now = lockNow;
             if (!lockStates.TryGetValue(k, out var st)) { lockStates[k] = new LockState { cur = j.currentTarget, ang = j.angCmd, arm = j.armCmd + 7.3f * j.arm2Cmd, joint = j.joint.Index, a = j.partA.Index, b = j.partB.Index, frame = frame, time = now }; return false; }

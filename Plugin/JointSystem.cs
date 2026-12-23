@@ -699,7 +699,7 @@ namespace CrapMechanics
         static unsafe void WaitingTop(EntityManager em, Joint j)
         {
             var pa = Ecs.Parent(em, j.block);
-            if (!Ecs.IsPart(em, pa)) { j.letGo = false; j.tLaunch = -1f; return; }   // still in the garage
+            if (!Ecs.IsPart(em, pa)) { j.letGo = false; j.tLaunch = -1f; BearingFresh(j); return; }   // still in the garage
             if (j.tLaunch < 0f) j.tLaunch = UnityEngine.Time.time;   // 0.26.12
             // 0.26.10 (Andre's log, 23/10: a refused bearing repeated "separating" every 6 s with the wheel 21 m away — each time it broke
             // the game's joints again, and the game rebuilt the parts of the whole ship): a piece that was let go stays loose until the garage / rewind
@@ -808,6 +808,7 @@ namespace CrapMechanics
             // this method only runs where Multi.MyJoint)
             if (j.selfRing) { try { RingCables.Follow(em, j, nbr); } catch (Exception exR) { if (j.warnings++ < 3) ModLog.Warn(j.name + " " + j.block.Index + ": built-in ring cables: " + exR.Message); } }
             foreach (var k in mineSet) { Break(j, &joints[k], k); broken++; }
+            BearingFresh(j);   // 0.42.6: one rigid part = the garage pose
             j.neighbor = nbr; j.partA = pa; j.state = 1; j.tState = 0f;
             ModLog.Info(j.name + " " + j.block.Index + ": separating (" + broken + " joint(s), neighbor " + nbr.Index + ")");
         }
@@ -1332,6 +1333,9 @@ namespace CrapMechanics
             foreach (var j in allJoints.Values)
             {
                 j.letGo = false;   // 0.26.10: the rewind may have gone back to before the piece was let go
+                if (j.startReleased && lastTick >= 0 && lastTick < j.startRelTick) j.startReleased = false;   // 0.42.6: back to before the first signal
+                if (j.armStartRel1 && lastTick >= 0 && lastTick < j.armStartRelTick1) j.armStartRel1 = false;
+                if (j.armStartRel2 && lastTick >= 0 && lastTick < j.armStartRelTick2) j.armStartRel2 = false;
                 if (j.state == 1) { j.broken.Clear(); j.state = 0; j.tState = 0f; j.unmerging = false; since0++; continue; }   // was separating: start over
                 if (j.state != 2 && j.state != 4) continue;   // 0.26.3: merged too (if the rewind went back to before the merge, the parts are separate)
                 try { if (Ecs.Alive(em, j.joint)) Ecs.Destroy(em, j.joint); } catch (Exception) { }
@@ -1343,6 +1347,7 @@ namespace CrapMechanics
                 if (Ecs.IsPart(em, pa) && Ecs.IsPart(em, pb) && pa.Index != pb.Index)
                 {
                     j.partA = pa; j.partB = pb; deferred = false;
+                    ArmSync(em, j, true); j.lockAngOk = false;   // 0.42.6: the saved pose has its own lean and angle
                     if (Create(em, j, true))
                     {
                         j.state = 2; Reinforce(em, j); recreated++;
@@ -1362,7 +1367,7 @@ namespace CrapMechanics
         /// new one being born, unlocks ONE at a time every StartPause s: first the ones attached straight to the chassis (level 0 = the base isn't
         /// the top of any other joint), then the ones above them (e.g. the wheel bearing attached to the steering knuckle); within the
         /// same level, the one with the lighter piece first. That way the physics solver doesn't have to solve everything at once.</summary>
-        static float tQueue, tNextQueue;
+        static float tQueue, tNextQueue; static bool queueBusy;
         static void LaunchQueue(EntityManager em, float dt)
         {
             Joint bestPick = null; int nBest = 0; float mBest = 0f; int lockedOnes = 0; bool pulling = false;
@@ -1372,8 +1377,14 @@ namespace CrapMechanics
                 lockedOnes++;
                 if (j.tPullT >= 0f) { pulling = true; continue; }
             }
+            // 0.42.6: a bearing that is still separating (or waiting for its slip ring) will make the game rebuild the parts once more: nobody is
+            // released before that, or a servo already at an angle goes through that rebuild
+            bool toCome = false;
+            foreach (var j in allJoints.Values)
+                if (JustLaunchedJ(j) && !j.letGo && (j.state == 1 || (j.state == 0 && j.selfRing && !RingVisual.Decided(j.block)))) { toCome = true; break; }
+            queueBusy = lockedOnes > 0 || toCome;
             StartCollision(em, dt, lockedOnes);
-            if (lockedOnes == 0) { tQueue = 0f; tNextQueue = 0f; return; }
+            if (lockedOnes == 0 || toCome) { tQueue = 0f; tNextQueue = 0f; return; }
             tQueue += dt;
             if (tQueue < StartTime) return;
             if (StartPause <= 0f)
@@ -1733,11 +1744,15 @@ namespace CrapMechanics
             else if (servo && mot == null) origin = servoOrigin;
             else if (axisTurning) servo = false;
             int mode; float target, impulse;
-            if (j.startOn && !j.startReleased && ((servo && System.Math.Abs(valServo) > 0.001f) || axisTurning || axisLocked)) { j.startReleased = true; ModLog.Info(j.name + " " + j.block.Index + ": start angle released (" + (axisTurning || axisLocked ? "the shaft" : "signal " + valServo.ToString("0.###")) + ") — a normal servo from now on"); }
+            if (!j.startGo && !queueBusy) j.startGo = true;   // 0.42.6: until every joint of the launch is released, the start angle waits at 0
+            if (j.startOn && j.startHold && !j.spin && !servo && !axisTurning && !axisLocked && mot == null)
+            { servo = true; valServo = 0f; origin = servoOrigin = "no signal: the start angle " + (j.startDeg >= 0f ? "+" : "") + j.startDeg.ToString("0") + " degrees is this bearing's 0 (Wrench)"; }   // 0.42.6
+            if (j.startOn && !j.startReleased && ((servo && System.Math.Abs(valServo) > 0.001f) || axisTurning || axisLocked)) { j.startRelTick = lastTick; j.startReleased = true; if (!j.startHold) ModLog.Info(j.name + " " + j.block.Index + ": start angle released (" + (axisTurning || axisLocked ? "the shaft" : "signal " + valServo.ToString("0.###")) + ") — a normal servo from now on"); }
             // 0.11.2 (Andre: "raise the brake force some more"): MECHANICAL brake — works without power/fuel and locks ALL the
             // vehicle's wheels (bearings without a direct servo signal) when any motor of the same vehicle gets the brake; the force
             // is the braking motor's x Motor.brake_factor (30). A bearing with a direct signal (steering) doesn't lock.
-            var braking = servo ? null : MotorBraking(em, j, mot, net);
+            bool starting = j.startOn && !j.startHold && !j.startReleased && !(servo && System.Math.Abs(valServo) > 0.001f) && !axisTurning && !j.spin;
+            var braking = servo || starting ? null : MotorBraking(em, j, mot, net);   // 0.42.6: the start angle holds like a signal does (a braked motor elsewhere locked it at 0)
             if (axisLocked)
             {
                 // 0.17.0 (Andre: "if reversed signals come in, lock the bearings and show the locked bearing visually")
@@ -1755,12 +1770,12 @@ namespace CrapMechanics
                 mode = 1; impulse = System.Math.Max(braking.impulse, braking.baseImpulse) * (1f + (BrakeFactor - 1f) * braking.brake); target = 0f;
                 origin = "brake from " + braking.name + " " + braking.block.Index + (braking == mot ? "" : " (same vehicle)");
             }
-            else if (j.startOn && !j.startReleased && !(servo && System.Math.Abs(valServo) > 0.001f) && !axisTurning && !j.spin)
+            else if (starting)
             {
                 // 0.42.2 (2Cent): the START ANGLE — from the launch the head goes to this angle (from the bearing's own zero, within its MAX / MIN
                 // range is not required) and holds it; the first signal that is not 0 (or a turning shaft) ends it for the rest of the flight
                 mode = 2; impulse = ServoImpulseFor(em, j);
-                target = j.startDeg * (float)(System.Math.PI / 180.0) * (j.mirror ? -1f : 1f);
+                target = (j.startGo ? j.startDeg : 0f) * (float)(System.Math.PI / 180.0) * (j.mirror ? -1f : 1f);
                 // 0.42.4 (2Cent's video: a start angle of -25 with the servo's MIN at -22.5 made the leg fight its limit and shake): within the
                 // servo's MAX / MIN range
                 float sa = ServoAngleOfSignal(j, 1f), sb = ServoAngleOfSignal(j, -1f), lo = System.Math.Min(sa, sb), hi = System.Math.Max(sa, sb);
@@ -1791,7 +1806,7 @@ namespace CrapMechanics
             else if (j.spinRigid && !j.spin && Rigid) { mode = 3; impulse = -5f; target = 0f; origin = "spin rigid: no signal (Wrench) — fixed where it is, no servo"; }   // 0.42.4: nothing to give way under a load
             else if (j.spinLock && !j.spin && Rigid) { mode = 2; impulse = ServoImpulseFor(em, j); target = 0f; origin = "spin locked: no signal (Wrench)"; }   // 0.39.0
             else { mode = 0; target = 0f; impulse = 0f; }
-            if (j.arm && ArmFreeHold(em, j, mode, impulse, origin)) { LedBearing(em, j, axisLocked, dt); return; }   // 0.39.0: the free stem keeps its joints
+            if (j.arm && ArmFreeHold(em, j, mode, impulse, origin, target)) { LedBearing(em, j, axisLocked, dt); return; }   // 0.39.0: the free stem keeps its joints
 
             var pj = (Ecs.HasC(em, j.joint, Ecs.tiJoint) ? (PhysicsJoint*)em.GetComponentDataRawRW(j.joint, Ecs.tiJoint) : null);
             if (mode == j.mode && mode == 1 && impulse != j.impulseMode && j.idxMotor >= 0 && impulse > 0f && j.impulseMode > 0f)
@@ -1807,8 +1822,12 @@ namespace CrapMechanics
                 PhysicsJoint newVal;
                 if (mode == 3)
                 {
-                    Fits(em, j, out var pAt, out var eAt, out var qAt, out _, out _, out _);
-                    newVal = PhysicsJoint.CreateFixed(j.fa, Ecs.Frame(em, j.partB, pAt, eAt, qAt)); j.idxMotor = -1;
+                    // 0.42.6: the weld is on the FIT, turned by the angle the head is at. It used to take the two parts exactly as they were — off their
+                    // axis included — and to take them again at every rebuild, against the two support points that pull to the real axis
+                    float la = 0f; try { la = impulse == -5f && j.mode == 2 && j.angCmdOk && j.angServo < 900f ? j.angCmd : ServoAngle(em, j); } catch (Exception) { }
+                    if (float.IsNaN(la) || (impulse == -5f && System.Math.Abs(la) < 0.0088f)) la = 0f;
+                    j.lockAng = la; j.lockAngOk = true;
+                    newVal = PhysicsJoint.CreateFixed(Turned(j.fa, la), j.fb); j.idxMotor = -1;
                 }
                 else newVal = Build(j, mode, target, impulse, out j.idxMotor);
                 newVal.m_Version = (byte)(version + 1);
@@ -1916,7 +1935,30 @@ namespace CrapMechanics
             float s = System.Math.Max(-1f, System.Math.Min(1f, signal));
             float max = float.IsNaN(j.servoDegrees) ? ServoDegrees : j.servoDegrees;
             float min = float.IsNaN(j.servoMinDegrees) ? max : j.servoMinDegrees;
-            return s * (s >= 0f ? max : min) * (float)(System.Math.PI / 180.0) * (j.mirror ? -1f : 1f);
+            float z = StartZero(j, max, min);   // 0.42.6: 0 on the input = this angle; +1 still is MAX and -1 still is MIN
+            return (z + s * (s >= 0f ? max - z : min + z)) * (float)(System.Math.PI / 180.0) * (j.mirror ? -1f : 1f);
+        }
+        /// <summary>0.42.6 (2Cent: "I just want to make sure that the mech has a certain stance if it just stands still"): with the Wrench's Start
+        /// angle on "Always", the angle (degrees, MAX side +) that a signal of 0 — or none — means; 0 otherwise.</summary>
+        static float StartZero(Joint j, float max, float min) => j.startOn && j.startHold && j.startGo && !j.spin ? System.Math.Max(-System.Math.Abs(min), System.Math.Min(System.Math.Abs(max), j.startDeg)) : 0f;
+        /// <summary>0.42.6: a joint frame turned by `ang` (rad) about its own axis.</summary>
+        static BodyFrame Turned(BodyFrame f, float ang) => ang == 0f ? f : new BodyFrame { Axis = f.Axis, Position = f.Position, PerpendicularAxis = Ecs.Rot(quaternion.AxisAngle(f.Axis, ang), f.PerpendicularAxis) };
+        /// <summary>0.42.6: a rigid servo's joint made again while it works (the game rebuilt the parts, time rewind...). It used to be born welded at the
+        /// GARAGE angle until the next frame — with several physics ticks in one frame, a head held at 25 degrees was yanked to 0 and back, and
+        /// what hangs on it came off its fit. Now it is born at the angle it was commanded to (or, after a rewind, at the one it is at) and the
+        /// command goes on from there, in this very tick.</summary>
+        static PhysicsJoint ServoAgain(EntityManager em, Joint j)
+        {
+            const float PI2 = 2f * (float)System.Math.PI;
+            float th = 0f; try { th = ServoAngle(em, j); } catch (Exception) { } if (float.IsNaN(th)) th = 0f;
+            bool had = j.angCmdOk && j.angServo < 900f;
+            if (had) { float d = th - j.angServo; if (d > (float)System.Math.PI) d -= PI2; else if (d < -(float)System.Math.PI) d += PI2; j.angCont += d; }
+            else { float goal = ServoInvert ? j.target : -j.target; j.angCont = th; while (j.angCont - goal > (float)System.Math.PI) j.angCont -= PI2; while (goal - j.angCont > (float)System.Math.PI) j.angCont += PI2; }
+            j.angServo = th;
+            if (!had || (j.springHz <= 0f && System.Math.Abs(j.angCmd - j.angCont) > 0.35f)) { j.angCmd = j.angCont; j.angVelCmd = 0f; }
+            j.angCmdOk = true; j.currentTarget = j.angCmd;
+            var fr = Turned(j.fa, j.angCmd);
+            return j.springHz > 0f ? SpringJoint(fr, j.fb, EffHz(j), j.arm3) : PhysicsJoint.CreateFixed(fr, j.fb);
         }
         /// <summary>0.32.0: the inverse, for the angle output in -1..1: each side over its own knob (0 on a side whose knob is at 0 degrees).</summary>
         static float ServoSignalOfAngle(Joint j, float angle)
@@ -1924,7 +1966,8 @@ namespace CrapMechanics
             float a = angle * (j.mirror ? -1f : 1f) * 57.29578f;
             float max = float.IsNaN(j.servoDegrees) ? ServoDegrees : j.servoDegrees;
             float min = float.IsNaN(j.servoMinDegrees) ? max : j.servoMinDegrees;
-            float g = a >= 0f ? max : min;
+            float z = StartZero(j, max, min); a -= z;
+            float g = a >= 0f ? max - z : min + z;
             float v = System.Math.Abs(g) < 1e-3f ? 0f : a / g;
             return System.Math.Max(-1f, System.Math.Min(1f, v));
         }
@@ -1949,7 +1992,8 @@ namespace CrapMechanics
             sb.Append(" | speed ").Append(j.speedKnob > 0f ? j.speedKnob.ToString("0.0") + " rad/s" : "config").Append(" (").Append(Src(j.knobSpeed)).Append(", kept ").Append(St("spd")).Append(')');
             sb.Append(" | spring ").Append(j.springHz > 0f ? j.springHz.ToString("0.0") + " Hz" : "off").Append(" (").Append(Src(j.knobSpring)).Append(", kept ").Append(St("spr")).Append(')');
             sb.Append(" | spin lock ").Append(St("spinlock"));
-            sb.Append(" | start angle ").Append(j.startOn ? j.startDeg.ToString("0") + "°" + (j.startReleased ? " (released)" : " (holding)") : "off");
+            sb.Append(" | start angle ").Append(j.startOn ? j.startDeg.ToString("0") + "°" + (j.startHold ? " = the bearing's 0" : j.startReleased ? " (released)" : " (holding)") : "off");
+            if (j.arm && j.startOn) sb.Append(" | start lean ").Append(j.armStart1.ToString("0")).Append("°").Append(j.arm3 ? " / sideways " + j.armStart2.ToString("0") + "°" : "").Append(", now ").Append((j.armCmd * 57.29578f).ToString("0")).Append("°").Append(j.arm3 ? " / " + (j.arm2Cmd * 57.29578f).ToString("0") + "°" : "");   // 0.42.6
             sb.Append(" || inputs:");
             foreach (var p in j.servoPorts ?? new Entity[0])
             {
@@ -2815,6 +2859,7 @@ namespace CrapMechanics
                 var pa = Ecs.Parent(em, j.block); var pb = Ecs.Parent(em, j.neighbor);
                 if (!Ecs.IsPart(em, pa) || !Ecs.IsPart(em, pb) || pa.Index == pb.Index) return false;
                 string before = j.partA.Index + "/" + j.partB.Index;
+                ArmSync(em, j, false);   // 0.42.6
                 try { if (Ecs.Alive(em, j.joint)) Ecs.Destroy(em, j.joint); } catch (Exception) { }
                 try { if (Ecs.Alive(em, j.joint2)) Ecs.Destroy(em, j.joint2); } catch (Exception) { }
                 try { if (Ecs.Alive(em, j.joint3)) Ecs.Destroy(em, j.joint3); } catch (Exception) { }
@@ -2970,6 +3015,15 @@ namespace CrapMechanics
                     tQueue = 0f; tNextQueue = 0f;
                 }
                 else if (!proceed && StartTime > 0f || proceed && j.tStart > 0f) { joint = PhysicsJoint.CreateFixed(j.fa, j.fb); j.idxMotor = -1; if (!proceed) { j.mode = 0; j.impulseMode = 0f; j.modeOrigin = "nothing connected"; j.target = 0f; j.currentTarget = 0f; } }
+                else if (proceed && j.kind == Kind.Bearing && j.mode == 2 && Rigid) { joint = ServoAgain(em, j); j.idxMotor = -1; }   // 0.42.6
+                else if (proceed && j.kind == Kind.Bearing && j.mode == 3)
+                {
+                    // 0.42.6: locked stays locked, at the same angle (it was a free hinge until the next frame)
+                    float thL = 0f; try { thL = ServoAngle(em, j); } catch (Exception) { } if (float.IsNaN(thL)) thL = 0f;
+                    float offL = thL - j.lockAng; while (offL > (float)System.Math.PI) offL -= 2f * (float)System.Math.PI; while (offL < -(float)System.Math.PI) offL += 2f * (float)System.Math.PI;
+                    if (!j.lockAngOk || System.Math.Abs(offL) > 0.35f) { j.lockAng = thL; j.lockAngOk = true; }
+                    joint = PhysicsJoint.CreateFixed(Turned(j.fa, j.lockAng), j.fb); j.idxMotor = -1;
+                }
                 else if (proceed && j.mode >= 0) { joint = Build(j, j.mode, j.target, j.impulseMode, out j.idxMotor); if (j.mode == 2) { j.currentTarget = 0f; j.angServo = 999f; } if (j.mode == 3) j.mode = -1; }   // 0.12.1: locked -> redo the lock on the next frame
                 else { joint = PhysicsJoint.CreateHinge(j.fa, j.fb); j.idxMotor = -1; j.mode = 0; j.impulseMode = 0f; j.modeOrigin = "nothing connected"; j.target = 0f; j.currentTarget = 0f; }
                 var pair = new PhysicsConstrainedBodyPair(); pair.Entities = new EntityPair { EntityA = j.partA, EntityB = j.partB };

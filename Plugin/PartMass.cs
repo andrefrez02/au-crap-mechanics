@@ -209,7 +209,7 @@ namespace CrapMechanics
                     Register(em, j.partA, false, onlyM); Register(em, j.partB, false, onlyM);
                     if (!masses.TryGetValue(ka, out var ra) || !masses.TryGetValue(kb, out var rb)) continue;
                     long light = Inv(ra.invM) <= Inv(rb.invM) ? ka : kb;
-                    if (fromPiston.Contains(light)) edges.Add((ka, kb, j.mode == 2));
+                    if (fromPiston.Contains(light)) edges.Add((ka, kb, !j.armFree && (j.mode == 2 || j.mode == 3)));   // 0.42.6: Rigid / locked = a weld; a free stem isn't
                 }
             }
             var used = new HashSet<long>(); foreach (var (a, b, _) in edges) { used.Add(a); used.Add(b); }
