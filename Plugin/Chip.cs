@@ -91,6 +91,7 @@ namespace CrapMechanics
         public static void Step(EntityManager em, float dt)
         {
             try { if (!Signal.Launched && Prepare(em)) BpIdsStep(em, dt); } catch (Exception ex) { ModLog.Warn("blueprint ids: " + ex.Message); bpPending = null; }   // 0.38.18
+            try { if (!Signal.Launched && Prepare(em)) GCopyStep(em, dt); } catch (Exception ex) { if (warns++ < 5) ModLog.Warn("G copy: " + ex.Message); gcSel = null; gcKnown = null; }   // 0.43.0
             if (!On || !Prepare(em)) return;
             try
             {

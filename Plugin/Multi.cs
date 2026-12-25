@@ -105,6 +105,13 @@ namespace CrapMechanics
         }
         /// <summary>0.31.26 (item 22): status On counts as a network too. While connecting to a server, and after the host drops, the game is
         /// On (1) with _isServer = false and the world still loaded [recon_managed/Netcore.cs:96-97, 344-347, 175-176].</summary>
+        /// <summary>0.43.0: the network clock in physics ticks (Netcore.Singleton._netcoreClock, +40): what a part's sync sample is dated with.</summary>
+        internal static unsafe bool Clock(EntityManager em, out int clock)
+        {
+            clock = 0; if (!Prepare(em)) return false;
+            try { foreach (var e in Ecs.QueryList(qNet)) { var p = (byte*)Ecs.RO(em, e, tiNet); if (p == null) continue; clock = *(int*)(p + 40); return true; } } catch (Exception) { }
+            return false;
+        }
         public static bool Networked(EntityManager em) { var s = Now(em); return s == Status.Client || s == Status.On || ((s == Status.ServerOpen || s == Status.ServerClosed) && others > 0); }
         /// <summary>0.31.26 (item 22): a client is any machine on a network that is not the server — Client (4), or On (1) with _isServer false
         /// (connecting / host lost). Before, only Client counted, so in those windows a client copy ran the server's physics.</summary>

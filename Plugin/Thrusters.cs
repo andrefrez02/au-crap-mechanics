@@ -57,8 +57,18 @@ namespace CrapMechanics
             eff = *(float*)(p + a) * *(float*)(p + b);
             return !float.IsNaN(eff) && !float.IsInfinity(eff);
         }
-        public static void Forget() { list.Clear(); touched.Clear(); ready = false; failed = false; tScan = 9f; JointBoost.Forget(); }
+        public static void Forget() { list.Clear(); own.Clear(); touched.Clear(); ready = false; failed = false; tScan = 9f; JointBoost.Forget(); }
 
+        // 0.43.0 (Andre: "add the thruster force settings to the Wrench's menu, for one and for a group"): one multiplier per block on top of the
+        // type's and the global one, kept by block id ("thrust"); read again twice a second and right after the Wrench writes one
+        static readonly Dictionary<long, float> own = new Dictionary<long, float>();
+        internal const float Min = 0.01f, Max = 100f;
+        internal static void Changed() => tScan = 9f;
+        static void ReadOwn(EntityManager em)
+        {
+            own.Clear();
+            foreach (var e in list) { float v = Knobs.StoredOr(em, e, "thrust", 1f); if (v > 0f && Math.Abs(v - 1f) >= 0.0005f) own[Ecs.K(e)] = Math.Max(Min, Math.Min(Max, v)); }
+        }
         static float MultiplierOf(ulong h)
         {
             float m = Multiplier * (nameOf.TryGetValue(h, out var n) && PerBlock.TryGetValue(n, out var c) ? CrapMechanicsPlugin.V(c) : 1f);
@@ -110,7 +120,7 @@ namespace CrapMechanics
             if (OffMaxForce < 0) { failed = true; return; }   // 0.31.3: campo sumiu nesta versao do jogo (GameFields ja avisou)
             if (!hashed) { try { hashed = Hash(); } catch (Exception ex) { hashed = true; ModLog.Warn("thrusters: block names not read (" + ex.Message + ") — only force_multiplier works"); } }
             tScan += dt;
-            if (tScan >= 0.5f) { tScan = 0f; list = Ecs.QueryList(q); }
+            if (tScan >= 0.5f) { tScan = 0f; list = Ecs.QueryList(q); try { ReadOwn(em); } catch (Exception) { own.Clear(); } }
             int n = 0, fans = 0, scaled = 0; float maxM = 1f;   // 0.31.4: maior multiplicador em uso (JointBoost)
             foreach (var e in list)
             {
@@ -127,7 +137,8 @@ namespace CrapMechanics
                     var ef = (float*)(p + GameFields.Of(typeof(SCTypeThruster), "_efficiencyInSpace", 16));   // 0.31.13: by name (game 1.0.311 moved it to +32; the log read zeros). 0.31.0: _efficiencyInSpace / _efficiencyInAtmosphere / _efficiencyInWater (+16/+20/+24): how much of the force each medium gives
                     ModLog.Info("thrusters: " + (named ? nm : "prefab " + h) + " — game's force " + b.mag + (b.fan ? " (fan base " + b.fanMag + ")" : "") + "; efficiency in space " + ef[0].ToString("0.##") + ", in atmosphere " + ef[1].ToString("0.##") + ", in water " + ef[2].ToString("0.##") + (named || !hashed ? "" : " — NOT a block with a slider: only force_multiplier applies"));
                 }
-                float m = MultiplierOf(h); long ek = Ecs.K(e); if (m > maxM) maxM = m;
+                long ek = Ecs.K(e); float m = MultiplierOf(h); if (own.Count > 0 && own.TryGetValue(ek, out var om)) { m *= om; if (Math.Abs(m - 1f) < 0.005f) m = 1f; }
+                if (m > maxM) maxM = m;
                 if (m == 1f && !touched.Contains(ek)) { n++; continue; }
                 if (m == 1f) touched.Remove(ek); else touched.Add(ek);   // at 1: puts the game's own force back once and lets go
                 Scale(f, b.mag, m);
@@ -136,8 +147,8 @@ namespace CrapMechanics
                 n++;
             }
             try { JointBoost.Step(em, maxM, dt); } catch (Exception ex) { ModLog.Warn("thrusters: reinforcing the game joints: " + ex.Message); }
-            string sig = Multiplier + "|" + string.Join(",", Sig());
-            if (sig != lastSig && n > 0) { lastSig = sig; ModLog.Info("thrusters: " + n + " thruster(s) in the world, " + scaled + " with a multiplier other than 1 (global x" + Multiplier.ToString("0.##") + "; " + fans + " with a fan)"); }
+            string sig = Multiplier + "|" + own.Count + "|" + string.Join(",", Sig());
+            if (sig != lastSig && n > 0) { lastSig = sig; ModLog.Info("thrusters: " + n + " thruster(s) in the world, " + scaled + " with a multiplier other than 1 (global x" + Multiplier.ToString("0.##") + "; " + fans + " with a fan; " + own.Count + " with a force of their own (Wrench))"); }
         }
         /// <summary>0.31.1 (black box): per block type in the world, how many, the force now and the multiplier.</summary>
         internal static unsafe string Summary(EntityManager em)

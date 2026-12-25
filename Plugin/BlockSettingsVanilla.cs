@@ -27,6 +27,7 @@ namespace CrapMechanics
     internal static partial class BlockSettings
     {
         static readonly Dictionary<ulong, string> vanilla = new Dictionary<ulong, string>();
+        static readonly HashSet<ulong> frictionOnly = new HashSet<ulong>();   // 0.43.0: the game's other blocks (frames, glass ...): the Wrench's Friction row and nothing else
         static TypeIndex tiLabelF, tiLabelS, tiLabel, tiLever, tiText, tiRemap, tiHub, tiConst, tiThresh; static bool vOk, vFailed;
         public static int VanillaCount => vanilla.Count;
 
@@ -34,12 +35,14 @@ namespace CrapMechanics
         public static void AddVanilla(string prefab, string tabs, float3 size)
         {
             if (string.IsNullOrEmpty(prefab) || tabs == null) return;
-            if (tabs.IndexOf("Math", StringComparison.Ordinal) < 0 && tabs.IndexOf("Electronics", StringComparison.Ordinal) < 0 && tabs.IndexOf("Logic", StringComparison.Ordinal) < 0) return;
-            if (prefab.StartsWith("SC_Joystick", StringComparison.Ordinal)) return;
+            bool thr = Thrusters.PerBlock.ContainsKey(prefab);   // 0.43.0
+            bool only = !thr && tabs.IndexOf("Math", StringComparison.Ordinal) < 0 && tabs.IndexOf("Electronics", StringComparison.Ordinal) < 0 && tabs.IndexOf("Logic", StringComparison.Ordinal) < 0;
+            if (prefab.StartsWith("SC_Joystick", StringComparison.Ordinal)) only = true;
+            if (only && (prefab.IndexOf("Cable", StringComparison.Ordinal) >= 0 || prefab.IndexOf("Pipe", StringComparison.Ordinal) >= 0)) return;
             foreach (var n in new[] { prefab, prefab + " M" })
             {
                 ulong h = Ecs.HashPrefab(n); if (h == 0 || names.ContainsKey(h) || vanilla.ContainsKey(h)) continue;
-                vanilla[h] = n; sizes[h] = size;
+                vanilla[h] = n; sizes[h] = size; if (only) frictionOnly.Add(h);
             }
         }
         public static bool IsVanilla(ulong h) => vanilla.ContainsKey(h);
@@ -94,6 +97,7 @@ namespace CrapMechanics
                 var e = *(Entity*)(p + off); if (Ecs.IsNull(e)) return;
                 named[Ecs.K(e)] = T(key, def); Add(e);
             }
+            ThrusterRows(em, block, bn, host, list);   // 0.43.0
             Entity[] hub = null;
             try
             {
@@ -180,6 +184,19 @@ namespace CrapMechanics
                 list.Add(en);
             }
             return list;
+        }
+        /// <summary>0.43.0: a thruster, fan or RCS block of [Thrusters]: its force.</summary>
+        static void ThrusterRows(EntityManager em, Entity block, string bn, bool host, List<Entry> list)
+        {
+            if (Thrusters.PerBlock.TryGetValue(bn, out var cfT))
+            {
+                // 0.43.0: the force of this one / of every one of its type / of all of them
+                Entry F(string id, string label, string tip) => new Entry { id = id, kind = K.Typed, min = Thrusters.Min, max = Thrusters.Max, step = 0.1f, def = 1f, readOnly = !host, label = label, tip = tip, valText = v => "x" + v.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) };
+                var own = F("thr1", T("SC_Wrench_ThrOne", "Force: this one"), T("SC_Wrench_ThrOneTip", "Multiplies the force of this block only (click and type, or the wheel: 0.1 a step, Shift 1, Ctrl 0.01). 1 = the game's own force. It multiplies the two below. Saved with the blueprint.")); own.suffix = "thrust"; own.value = Knobs.StoredOr(em, block, "thrust", 1f); list.Add(own);
+                var ty = F("thr2", T("SC_Wrench_ThrType", "Force: every {0}").Replace("{0}", Title(bn)), T("SC_Wrench_ThrTypeTip", "Multiplies the force of every block of this type, on every ship ([Thrusters] in the mod's settings: the same value).")); ty.cfgF = cfT; ty.value = CrapMechanicsPlugin.V(cfT); list.Add(ty);
+                var al = F("thr3", T("SC_Wrench_ThrAll", "Force: every thruster"), T("SC_Wrench_ThrAllTip", "Multiplies the force of every thruster, fan and RCS block ([Thrusters] force_multiplier: the same value).")); al.cfgF = CrapMechanicsPlugin.ThrusterForce; al.value = CrapMechanicsPlugin.V(CrapMechanicsPlugin.ThrusterForce); list.Add(al);
+                list.Add(new Entry { id = "thr4", kind = K.Toggle, advanced = true, readOnly = !host, cfgB = CrapMechanicsPlugin.ThrusterJoints, value = CrapMechanicsPlugin.V(CrapMechanicsPlugin.ThrusterJoints) ? 1f : 0f, label = T("SC_Wrench_ThrJoints", "Stronger joints with more force"), tip = T("SC_Wrench_ThrJointsTip", "While a thruster has a multiplier above 1, the joints between blocks hold that much more too ([Thrusters] reinforce_joints: the same value).") });
+            }
         }
         static string Ticks(int t) => T("SC_Wrench_V_Ticks", "{0} tick(s) ({1} s)").Replace("{0}", t.ToString()).Replace("{1}", (t / 60f).ToString(t % 6 == 0 ? "0.0" : "0.00"));
 
@@ -314,7 +331,7 @@ namespace CrapMechanics
         {
             List<Entry> d; try { d = VanillaOf(em, pre, bn, true); } catch (Exception) { return; }
             var byId = new Dictionary<string, float>(); foreach (var e in d) byId[e.id] = e.value;
-            foreach (var en in list) if (en.dbg == 0) en.def = byId.TryGetValue(en.id, out var v) ? v : en.value;
+            foreach (var en in list) if (en.dbg == 0 && en.suffix == null) en.def = byId.TryGetValue(en.id, out var v) ? v : en.value;
         }
     }
 }

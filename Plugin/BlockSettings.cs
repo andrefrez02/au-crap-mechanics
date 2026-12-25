@@ -32,6 +32,8 @@ namespace CrapMechanics
             public float value; public bool readOnly; public Func<float, string> fmt;   // fmt (0.40.0): a stored knob's label from its value
             public int vk = -1; public Entity[] acts; public Func<float, string> valText;   // 0.41.0: a row of a game block (BlockSettingsVanilla)
             public bool Vanilla => vk >= 0;
+            public BepInEx.Configuration.ConfigEntry<float> cfgF; public BepInEx.Configuration.ConfigEntry<bool> cfgB;   // 0.43.0: a row that IS a setting of the mod's cfg (thrusters: every block of the type)
+            public bool Cfg => cfgF != null || cfgB != null;
             public bool debug, display; public int dbg; public Entity port; public string labelBase;   // 0.42.0: the Debug group (PortDebug)
             public string Text()
             {
@@ -114,7 +116,9 @@ namespace CrapMechanics
             if (!Prepare(em) || Ecs.IsNull(block) || !Ecs.Alive(em, block)) return list;
             ulong h = Ecs.Prefab(em, block); string bn = Base(NameOf(h)); if (bn == null || NoPanel(bn)) return list;
             bool host = Multi.Authoritative(em);
-            if (vanilla.ContainsKey(h)) return VanillaOf(em, block, bn, host);   // 0.41.0
+            if (frictionOnly.Contains(h)) { FrictionRow(em, block, bn, host, list, false); return list; }   // 0.43.0: a block of the game with nothing else to set
+            if (vanilla.ContainsKey(h)) { var vl = VanillaOf(em, block, bn, host); FrictionRow(em, block, bn, host, vl, true); return vl; }   // 0.41.0
+            ThrusterRows(em, block, bn, host, list);   // 0.43.0: the Mini Electric Thruster is a block of the mod
             Ecs.Pose(em, block, out var bp, out var br); var bi = Ecs.Inv(br);
             var seen = new HashSet<long>(); var acts = new List<(Entity e, float3 l)>();
             // 0.42.6 (2Cent: "copying settings from one bearing to a mirrored one, the maximum and minimum angles are pasted incorrectly"): the
@@ -170,7 +174,7 @@ namespace CrapMechanics
                 bool mini = bn.StartsWith("SC_Mini", StringComparison.Ordinal), spin = bn.Contains("Gyro");
                 if (!hasMin) gone.Add(Gone("min", 0.125f, v => Knobs.WrenchText("min", spin, v, 0f)));
                 if (!hasSpd) gone.Add(Gone("spd", 0f, v => Knobs.WrenchText("spd", spin, v, 0f)));
-                if (!hasSpr && !mini) gone.Add(Gone("spr", 0f, v => Knobs.WrenchText("spr", spin, v, 0f)));
+                if (!hasSpr) gone.Add(Gone("spr", 0f, v => Knobs.WrenchText("spr", spin, v, 0f)));   // 0.43.0 (Andre: "the mini bearing has no spring"): the Minis too — the joint always could, only this line was missing
                 if (!hasSw) { var e = Gone("sw", 1f, v => Knobs.WrenchText("sw", spin, v, 0f)); e.kind = K.Toggle; gone.Add(e); }
                 if (!hasIn) { var e = Gone("inp", 0f, v => Knobs.WrenchText("inp", spin, v, 0f)); e.kind = K.Toggle; gone.Add(e); }
                 string abn = ArmBase(bn);   // 0.42.4: the "with Slip Ring" ones count as their Arm Bearing
@@ -191,14 +195,15 @@ namespace CrapMechanics
             if (bn == "SC_CircuitChip" && acts.Count <= 2)
                 for (int i = 2; i <= 8; i++) { int ii = i; gone.Add(Gone(Chip.SuffixOf(i), Chip.DefaultOf(i), v => Chip.WrenchText(ii, v))); }
             foreach (var g in gone) { g.readOnly = !host && Signal.Launched; g.value = Knobs.StoredOr(em, block, g.suffix, g.def); g.label = g.fmt(g.value); list.Add(g); }
-            foreach (var s in Stored(bn)) { s.readOnly = !host; s.value = Knobs.StoredValue(em, block, s.suffix, out var v) ? v : s.def; list.Add(s); }
+            foreach (var s in Stored(bn, em, block)) { s.readOnly = !host; if (s.suffix != null) s.value = Knobs.StoredValue(em, block, s.suffix, out var v) ? v : s.def; list.Add(s); }
+            FrictionRow(em, block, bn, host, list, !bn.StartsWith("SC_Wheel", StringComparison.Ordinal));   // 0.43.0
             return list;
         }
 
         /// <summary>0.42.4: the Arm Bearings with Slip Ring as their Arm Bearing (same settings, same texts).</summary>
         internal static string ArmBase(string bn) => bn == "SC_BearingArmRing" ? "SC_BearingArm" : bn == "SC_BearingArm3Ring" ? "SC_BearingArm3" : bn;
         /// <summary>The settings kept only in knobs.txt, by block kind.</summary>
-        static List<Entry> Stored(string bn)
+        static List<Entry> Stored(string bn, EntityManager em, Entity block)
         {
             var l = new List<Entry>();
             bool bearing = bn.StartsWith("SC_Bearing", StringComparison.Ordinal) || bn.StartsWith("SC_MiniBearing", StringComparison.Ordinal) || bn == "SC_BearingRing";
@@ -226,6 +231,56 @@ namespace CrapMechanics
                 string ptip = T("SC_Wrench_PilotTip", "What this mouse axis sends. Switch: whatever the switch on the seat says, for both axes. Angle: the output stays where the mouse left it. Speed: the output follows how fast the mouse moves and goes back to 0 when it stops.");
                 l.Add(new Entry { id = "yawmode", suffix = "yawmode", kind = K.Choice, def = 0f, options = pm, tip = ptip, label = T("SC_Wrench_PilotYaw", "Mouse left/right (yaw)") });
                 l.Add(new Entry { id = "pitchmode", suffix = "pitchmode", kind = K.Choice, def = 0f, options = pm, tip = ptip, label = T("SC_Wrench_PilotPitch", "Mouse up/down (pitch)") });
+                // 0.43.0 (Andre: "the pilot seat has to have the setting to turn the buttons into switches")
+                var bm = new[] { T("SC_Wrench_PilotBtnHold", "Hold"), T("SC_Wrench_PilotBtnSwitch", "Switch") };
+                string btip = T("SC_Wrench_PilotBtnTip", "Hold: the output is 1 while the button is held (the armrest button, its key, or the mouse button while seated). Switch: each press turns the output on or off, and it stays. It starts off at every launch.");
+                l.Add(new Entry { id = "btn1mode", suffix = "btn1mode", kind = K.Choice, def = 0f, options = bm, tip = btip, label = T("SC_Wrench_PilotBtn1", "Button 1 (left click)") });
+                l.Add(new Entry { id = "btn2mode", suffix = "btn2mode", kind = K.Choice, def = 0f, options = bm, tip = btip, label = T("SC_Wrench_PilotBtn2", "Button 2 (right click)") });
+            }
+            if (bn == "SC_GravityGenerator")
+            {
+                // 0.43.0 (GravityGen.cs)
+                l.Add(new Entry { id = "gvx", suffix = "gvx", kind = K.Number, advanced = false, def = 4f, min = 0.5f, max = JointSystem.GravMaxSize, step = 0.5f, unit = " m", label = T("SC_Wrench_GvX", "Area X (width)"), tip = T("SC_Wrench_GvSizeTip", "Size of the box where the gravity acts, in the block's own axes. It stands on the block's bottom face. With something on the AREA input, that input gives the longest side in metres and the other two keep this proportion. Bigger = more power."), valText = v => v.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " m" });
+                l.Add(new Entry { id = "gvy", suffix = "gvy", kind = K.Number, advanced = false, def = 3f, min = 0.5f, max = JointSystem.GravMaxSize, step = 0.5f, unit = " m", label = T("SC_Wrench_GvY", "Area Y (height)"), tip = T("SC_Wrench_GvSizeTip", "Size of the box where the gravity acts, in the block's own axes. It stands on the block's bottom face. With something on the AREA input, that input gives the longest side in metres and the other two keep this proportion. Bigger = more power."), valText = v => v.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " m" });
+                l.Add(new Entry { id = "gvz", suffix = "gvz", kind = K.Number, advanced = false, def = 4f, min = 0.5f, max = JointSystem.GravMaxSize, step = 0.5f, unit = " m", label = T("SC_Wrench_GvZ", "Area Z (depth)"), tip = T("SC_Wrench_GvSizeTip", "Size of the box where the gravity acts, in the block's own axes. It stands on the block's bottom face. With something on the AREA input, that input gives the longest side in metres and the other two keep this proportion. Bigger = more power."), valText = v => v.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " m" });
+                l.Add(new Entry { id = "gvg", suffix = "gvg", kind = K.Number, advanced = false, def = 9.8f, min = 0f, max = JointSystem.GravMax, step = 0.2f, unit = " m/s²", label = T("SC_Wrench_GvG", "Gravity"), tip = T("SC_Wrench_GvGTip", "Gravity inside the box (Earth 9.8, Moon 1.6). The GRAVITY input wins over this; a negative number there turns it around. More gravity = more power."), valText = v => v.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " m/s²" });
+                l.Add(new Entry { id = "gvdir", suffix = "gvdir", kind = K.Choice, def = 0f, options = new[] { T("SC_Wrench_GvDown", "Down"), T("SC_Wrench_GvUp", "Up"), T("SC_Wrench_GvIn", "To the centre"), T("SC_Wrench_GvOut", "From the centre") }, label = T("SC_Wrench_GvDir", "Direction"), tip = T("SC_Wrench_GvDirTip", "Down / Up: along the block (turn the block to turn the gravity). To the centre: like a little planet in the middle of the box. From the centre: everything is pushed to the walls.") });
+                l.Add(new Entry { id = "gvpow", kind = K.Typed, display = true, label = T("SC_Wrench_GvPower", "Power it asks for"), tip = T("SC_Wrench_GvPowerTip", "For the size and gravity set here: [Gravity Generator] power_per_m3 x volume x gravity / 9.81. On a planet, holding its gravity back costs at least as much as that gravity."), valText = _ => JointSystem.GravAsks(em, block).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " P/s" });
+                l.Add(new Entry { id = "gvox", suffix = "gvox", kind = K.Number, advanced = true, def = 0f, min = -15f, max = 15f, step = 0.25f, unit = " m", label = T("SC_Wrench_GvOx", "Move the area: X"), tip = T("SC_Wrench_GvOTip", "Moves the box away from the block, in the block's own axes, so the generator can sit under the floor or behind a wall."), valText = v => v.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " m" });
+                l.Add(new Entry { id = "gvoy", suffix = "gvoy", kind = K.Number, advanced = true, def = 0f, min = -15f, max = 15f, step = 0.25f, unit = " m", label = T("SC_Wrench_GvOy", "Move the area: Y"), tip = T("SC_Wrench_GvOTip", "Moves the box away from the block, in the block's own axes, so the generator can sit under the floor or behind a wall."), valText = v => v.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " m" });
+                l.Add(new Entry { id = "gvoz", suffix = "gvoz", kind = K.Number, advanced = true, def = 0f, min = -15f, max = 15f, step = 0.25f, unit = " m", label = T("SC_Wrench_GvOz", "Move the area: Z"), tip = T("SC_Wrench_GvOTip", "Moves the box away from the block, in the block's own axes, so the generator can sit under the floor or behind a wall."), valText = v => v.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " m" });
+                l.Add(new Entry { id = "gvcancel", suffix = "gvcancel", kind = K.Toggle, advanced = true, def = 1f, label = T("SC_Wrench_GvCancel", "Take out the planet's gravity"), tip = T("SC_Wrench_GvCancelTip", "ON: inside the box only this block's gravity counts. OFF: it is added to the planet's.") });
+                l.Add(new Entry { id = "gvshow", suffix = "gvshow", kind = K.Choice, advanced = true, def = 0f, options = new[] { T("SC_Wrench_GvShowHand", "With the Wrench"), T("SC_Wrench_GvShowOn", "Always"), T("SC_Wrench_GvShowOff", "Never") }, label = T("SC_Wrench_GvShow", "Show the area"), tip = T("SC_Wrench_GvShowTip", "Draws the edges of the box. Blue = working, orange = no power or no gravity.") });
+            }
+            if (JointSystem.IsRingBlock(bn))
+            {
+                // 0.43.0 (Rings.cs)
+                l.Add(new Entry { id = "rgpulse", suffix = "rgpulse", kind = K.Typed, def = 0.5f, min = 0.05f, max = 10f, step = 0.05f, label = T("SC_Wrench_RgPulse", "Signal length"), tip = T("SC_Wrench_RgPulseTip", "How long the output stays at 1 after a ball goes through the opening, in seconds."), valText = v => v.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " s" });
+            }
+            if (bn == "SC_Stabilizer" || bn == "SC_MiniStabilizer")
+            {
+                // 0.43.0 (2Cent: "it would be nice if you could set any power level on the stabilizer ... in the mech's pelvis ... it just tips over")
+                l.Add(new Entry { id = "stlvl", suffix = "stlvl", kind = K.Typed, def = 1f, min = 0.1f, max = 100f, step = 0.5f, label = T("SC_Wrench_StLevel", "Power level"), tip = T("SC_Wrench_StLevelTip", "Multiplies this Stabilizer's torque: 1 = the mod's setting, 4 = four times as strong. A stronger one asks for more power, up to what its power cable takes."), valText = v => "x " + v.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) });
+            }
+            if (Array.IndexOf(JointSystem.ChessNames, bn) >= 0)
+            {
+                // 0.43.0: the computer (ChessBot.cs)
+                l.Add(new Entry { id = "chbot", suffix = "chbot", kind = K.Choice, def = 0f, options = new[] { T("SC_Wrench_ChBot0", "Nobody"), T("SC_Wrench_ChBot1", "Easy"), T("SC_Wrench_ChBot2", "Medium"), T("SC_Wrench_ChBot3", "Hard") }, label = T("SC_Wrench_ChBot", "Computer"), tip = T("SC_Wrench_ChBotTip", "Play alone: the computer plays one side. Easy looks one move ahead and makes mistakes, Medium looks three moves ahead, Hard thinks for up to a second and a half. A signal on the BOT input (0 to 3) rules over this.") });
+                l.Add(new Entry { id = "chbotw", suffix = "chbotw", kind = K.Choice, def = 0f, options = new[] { T("SC_Wrench_ChBotBlack", "Black"), T("SC_Wrench_ChBotWhite", "White") }, label = T("SC_Wrench_ChBotSide", "Computer plays"), tip = T("SC_Wrench_ChBotSideTip", "The side the computer plays. White moves first.") });
+            }
+            int bi = Array.IndexOf(JointSystem.BallNames, bn);
+            if (bi >= 0)
+            {
+                // 0.43.0: the balls
+                l.Add(new Entry { id = "bllook", suffix = "bllook", kind = K.Choice, def = JointSystem.BallLookDef[bi], options = new[] { T("SC_Wrench_BlLookPool", "Pool ball"), T("SC_Wrench_BlLookFoot", "Football"), T("SC_Wrench_BlLookBasket", "Basketball") }, label = T("SC_Wrench_BlLook", "Look"), tip = T("SC_Wrench_BlLookTip", "What is drawn on the ball: a pool ball's spot, a football's patches or a basketball's seams. The rest of it takes paint. Any size can have any look.") });
+                l.Add(new Entry { id = "blmass", suffix = "blmass", kind = K.Typed, def = JointSystem.BallMass[bi], min = 0.02f, max = 5000f, step = bi == 3 ? 0.05f : 1f, label = T("SC_Wrench_BlMass", "Mass"), tip = T("SC_Wrench_BlMassTip", "Weight of the ball in kg (click and type, or the wheel). Counts right away."), valText = v => v.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " kg" });
+                l.Add(new Entry { id = "blbounce", suffix = "blbounce", kind = K.Number, advanced = false, def = JointSystem.BallBounceDef[bi], min = 0f, max = 1f, step = 0.05f, unit = "", label = T("SC_Wrench_BlBounce", "Bounce"), tip = T("SC_Wrench_BlBounceTip2", "Off walls, other balls and everything else: 0 = dead, 1 = keeps almost all its speed. How high it comes back from the floor is the setting below. Counts right away."), valText = v => v.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + "" });
+                l.Add(new Entry { id = "blfloor", suffix = "blfloor", kind = K.Number, advanced = false, def = JointSystem.BallFloorDef[bi], min = 0f, max = 1f, step = 0.05f, unit = "", label = T("SC_Wrench_BlFloor", "Floor bounce"), tip = T("SC_Wrench_BlFloorTip", "How high it comes back after falling on something: 0 = lands dead. Never more than the Bounce above. Low here and high above = balls that knock each other around without jumping off the table. Counts right away."), valText = v => v.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + "" });
+                l.Add(new Entry { id = "blfric", suffix = "blfric", kind = K.Number, advanced = false, def = 0.6f, min = 0f, max = 3f, step = 0.1f, unit = "", label = T("SC_Wrench_BlFric", "Grip"), tip = T("SC_Wrench_BlFricTip", "How much it grips what it touches (half this, half the other surface). More = easier for a claw to hold. Counts from the next launch."), valText = v => v.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + "" });
+                l.Add(new Entry { id = "blroll", suffix = "blroll", kind = K.Number, advanced = false, def = JointSystem.BallRollDef[bi], min = 0f, max = 10f, step = 0.1f, unit = "", label = T("SC_Wrench_BlRoll", "Rolling resistance"), tip = T("SC_Wrench_BlRollTip", "How fast it stops rolling: 0 = rolls for ever, 0.4 = pool table, 3 = thick carpet. Counts right away."), valText = v => v.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + "" });
+                l.Add(new Entry { id = "blhold", suffix = "blhold", kind = K.Number, advanced = false, def = 2f, min = 0f, max = 30f, step = 0.5f, unit = "", label = T("SC_Wrench_BlHold", "Stays put up to"), tip = T("SC_Wrench_BlHoldTip", "Rolling friction: the ball stops for real and stays where it is on slopes up to this angle, like on a table's cloth. 0 = any tilt makes it creep. Counts right away."), valText = v => v.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + "°" });
+                l.Add(new Entry { id = "bldrag", suffix = "bldrag", kind = K.Number, advanced = false, def = 0.05f, min = 0f, max = 10f, step = 0.05f, unit = "", label = T("SC_Wrench_BlDrag", "Air drag"), tip = T("SC_Wrench_BlDragTip", "Slows it down in the air, inside a Gravity Generator's area only (on top of the game's own drag). Counts right away."), valText = v => v.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + "" });
+                l.Add(new Entry { id = "blgrav", suffix = "blgrav", kind = K.Number, advanced = false, def = 1f, min = -5f, max = 5f, step = 0.1f, unit = "", label = T("SC_Wrench_BlGrav", "Gravity it feels"), tip = T("SC_Wrench_BlGravTip", "Multiplies the Gravity Generators' pull on this ball: 0.3 = beach ball, 1 = normal, negative = floats up. Counts right away."), valText = v => v.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + "" });
             }
             if (bn == "SC_CircuitChip")
             {
@@ -262,7 +317,17 @@ namespace CrapMechanics
         static bool IsBearing(string bn) => bn.StartsWith("SC_Bearing", StringComparison.Ordinal) || bn.StartsWith("SC_MiniBearing", StringComparison.Ordinal) || bn.StartsWith("SC_GyroBearing", StringComparison.Ordinal) || bn.StartsWith("SC_MiniGyroBearing", StringComparison.Ordinal);
         static Entry Gone(string suffix, float def, Func<float, string> fmt) => new Entry { id = "g_" + suffix, suffix = suffix, kind = K.Slider, def = def, fmt = fmt, tip = "" };
         /// <summary>Blocks whose only actionable is their own handle (the phone, the Wrench): no settings.</summary>
-        static bool NoPanel(string bn) => bn == "SC_PhoneDock" || bn == "SC_WrenchRack";
+        /// <summary>0.43.0 (2Cent: "change the friction force for wheels and other blocks"; BlockFriction.cs): the row every block gets.
+        /// Not the balls (they have their own Grip), not cables and pipes.</summary>
+        static void FrictionRow(EntityManager em, Entity block, string bn, bool host, List<Entry> list, bool advanced)
+        {
+            if (Array.IndexOf(JointSystem.BallNames, bn) >= 0 || bn.IndexOf("Cable", StringComparison.Ordinal) >= 0 || bn.IndexOf("Pipe", StringComparison.Ordinal) >= 0) return;
+            var e = new Entry { id = "fric", suffix = "fric", kind = K.Typed, advanced = advanced, min = 0f, max = BlockFriction.Max, step = 0.05f, def = BlockFriction.Game, readOnly = !host,
+                                label = T("SC_Wrench_Fric", "Friction"), tip = T("SC_Wrench_FricTip", "How much this block grips what it touches in flight: 1.7 = the game's own (nothing is changed), 0 = slides, 3 = the most. With a value of its own the grip is half this and half what it touches. Counts right away; kept with the block."),
+                                valText = v => v.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + (Math.Abs(v - BlockFriction.Game) < 0.005f ? " (" + T("SC_Wrench_FricGame", "game") + ")" : "") };
+            e.value = Knobs.StoredOr(em, block, "fric", BlockFriction.Game); list.Add(e);
+        }
+        static bool NoPanel(string bn) => bn == "SC_PhoneDock" || bn == "SC_WrenchRack" || Array.IndexOf(RemoteComputer.ToolRacks, bn) >= 0;
         static unsafe string Hint(EntityManager em, Entity f)
         {
             try
@@ -282,13 +347,15 @@ namespace CrapMechanics
             if (en.readOnly || en.display) return;
             if (en.kind == K.Toggle) v = v >= 0.5f ? 1f : 0f;
             else if (en.kind == K.Choice) v = Math.Max(0, Math.Min((en.options?.Length ?? 1) - 1, (int)Math.Round(v)));
-            else if (en.kind == K.Typed) { if (float.IsNaN(v) || float.IsInfinity(v)) return; }
+            else if (en.kind == K.Typed) { if (float.IsNaN(v) || float.IsInfinity(v)) return; if (en.min < en.max && en.step > 0f) v = Math.Max(en.min, Math.Min(en.max, v)); }
             else if (en.kind == K.Number) { v = Math.Max(en.min, Math.Min(en.max, v)); if (en.step > 0f) v = (float)Math.Round(v / en.step) * en.step; }
             else { v = Math.Max(0f, Math.Min(1f, v)); if (en.steps > 0) v = (float)Math.Round(v * en.steps) / en.steps; }
             en.value = v;
             if (en.dbg > 0) { PortDebug.Write(em, en, v); return; }
+            if (en.cfgF != null) { en.cfgF.Value = v; Thrusters.Changed(); return; }
+            if (en.cfgB != null) { en.cfgB.Value = v >= 0.5f; return; }
             if (en.Vanilla) { VWrite(em, en, v); return; }
-            if (en.suffix != null) { Knobs.StoreValue(em, block, en.suffix, v); if (en.suffix.StartsWith("col", StringComparison.Ordinal)) ChipCollision.Changed(); return; }
+            if (en.suffix != null) { Knobs.StoreValue(em, block, en.suffix, v); if (en.suffix == "thrust") Thrusters.Changed(); else if (en.suffix.StartsWith("gv", StringComparison.Ordinal) || en.suffix.StartsWith("bl", StringComparison.Ordinal)) JointSystem.GravChanged(); if (en.suffix.StartsWith("col", StringComparison.Ordinal)) ChipCollision.Changed(); return; }
             if (Ecs.IsNull(en.act) || !Ecs.Alive(em, en.act) || !Ecs.HasC(em, en.act, tiData)) return;
             var d = (float*)em.GetComponentDataRawRW(en.act, tiData); if (d != null) d[0] = v;
         }
@@ -302,6 +369,8 @@ namespace CrapMechanics
                 {
                     if (en.suffix != null) { if (en.fmt != null) en.label = en.fmt(en.value); continue; }
                     if (en.dbg > 0) { PortDebug.Refresh(em, en); continue; }
+                    if (en.cfgF != null) { en.value = CrapMechanicsPlugin.V(en.cfgF); continue; }
+                    if (en.cfgB != null) { en.value = CrapMechanicsPlugin.V(en.cfgB) ? 1f : 0f; continue; }
                     if (en.Vanilla) { en.value = VRead(em, en, Entity.Null); continue; }
                     if (Ecs.IsNull(en.act) || !Ecs.Alive(em, en.act) || !Ecs.HasC(em, en.act, tiData)) continue;
                     var d = (float*)Ecs.RO(em, en.act, tiData); if (d != null) en.value = d[0];
@@ -343,11 +412,11 @@ namespace CrapMechanics
         }
 
         // ------------------------------------------------------------------ copy / paste
-        public static Dictionary<string, float> Copy(List<Entry> list) { var d = new Dictionary<string, float>(); foreach (var e in list) if (e.dbg == 0) d[e.id] = e.value; return d; }
+        public static Dictionary<string, float> Copy(List<Entry> list) { var d = new Dictionary<string, float>(); foreach (var e in list) if (e.dbg == 0 && !e.Cfg) d[e.id] = e.value; return d; }
         public static int Paste(EntityManager em, Entity block, List<Entry> list, Dictionary<string, float> src)
         {
             int n = 0; if (src == null) return 0;
-            foreach (var e in list) if (e.dbg == 0 && src.TryGetValue(e.id, out var v) && !e.readOnly) { Set(em, block, e, v); n++; }
+            foreach (var e in list) if (e.dbg == 0 && !e.Cfg && src.TryGetValue(e.id, out var v) && !e.readOnly) { Set(em, block, e, v); n++; }
             return n;
         }
     }

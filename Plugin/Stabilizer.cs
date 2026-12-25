@@ -23,6 +23,7 @@ namespace CrapMechanics
         public Entity block; public byte pState = 255; public float lastOut = float.NaN; public bool pushLogged, noFieldLogged;
         public float autoF, tAutoF = -99f, tSat, lean0, capP, tCapP = -99f; public bool autoLogged;   // 0.35.0 auto_size
         public float scale;   // 0.36.1: 1, or 0.5 on the Mini Stabilizer (0 = not looked at yet)
+        public float lvl = 1f; public int nLvl = 999;   // 0.43.0: the Wrench's power level (x the torque), read twice a second
         // 0.37.1: the HOLD HEADING switch (found by its position), its state, and the heading being held (a level world direction)
         public Entity sw; public float tSw = 9f; public bool hold, holdLogged; public int hHint = -1; public float3 href; public bool hrefX; public int refTick = -9; public bool spinning, spinLogged;   // 0.38.12: HEADING turns the block with the hold off
         public Entity rotor, outer, inner, led; public float tFind = 9f, angle, drawn = float.NaN, ga, gb, dga, dgb; public bool visLogged; public int ledLevel = -1;   // 0.33.1e: gimbal rings, light ring
@@ -64,7 +65,11 @@ namespace CrapMechanics
                     float af = StabAuto(em, s.block, part, ref s.autoF, ref s.tAutoF, ref s.autoLogged);
                     // 0.36.1: the Mini Stabilizer has a quarter of the torque and asks for a quarter of the power
                     float mini = StabScale(em, s) < 0.75f ? 0.25f : 1f, basePower = StabPower * mini;
-                    float sT = StabTorque * mini * af, sP = AutoPower(em, ps[2], basePower, af, ref s.capP, ref s.tCapP);
+                    // 0.43.0 (2Cent: "set any power level on the stabilizer"): the Wrench's level multiplies the torque; the power follows it the
+                    // way auto_size's factor does (the square root, never above what the cable takes), and goes down with a level below 1
+                    if (++s.nLvl >= 30) { s.nLvl = 0; float l0 = ClampF(Knobs.StoredOr(em, s.block, "stlvl", 1f), 0.1f, 100f); if (l0 != s.lvl) { s.lvl = l0; ModLog.Info("SC_Stabilizer " + s.block.Index + ": power level x " + l0.ToString("0.0") + " (Wrench)"); } }
+                    float tot = af * s.lvl;
+                    float sT = StabTorque * mini * tot, sP = s.lvl < 1f ? AutoPower(em, ps[2], basePower, af, ref s.capP, ref s.tCapP) * s.lvl : AutoPower(em, ps[2], basePower, tot, ref s.capP, ref s.tCapP);
                     float strength = 1f;
                     if (Ecs.ReadInput(em, ps[0], out var v0, out _, out _)) strength = ClampF(v0, 0f, 1f);
                     float effort = 0f;

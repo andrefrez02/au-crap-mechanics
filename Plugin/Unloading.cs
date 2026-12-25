@@ -33,7 +33,8 @@ namespace CrapMechanics
             try
             {
                 try { Hotbar.BeforeUnload(); } catch (Exception) { }
-                try { Wrench.BeforeUnload(); } catch (Exception) { }   // 0.41.0   // remote control (delivery 2): the mod's phone-in-the-hand entity goes before the world is cleared
+                try { Wrench.BeforeUnload(); } catch (Exception) { }
+                try { JointSystem.ToolsBeforeUnload(); } catch (Exception) { }   // 0.41.0   // remote control (delivery 2): the mod's phone-in-the-hand entity goes before the world is cleared
                 if (pause) t = UnityEngine.Time.unscaledTime;
                 Pending = true; Ecs.ForgetCache();   // 0.31.35: nothing remembered about a world that is being torn down
                 if (times++ < 20) ModLog.Info("world unloading (" + srcE + "): " + (pause ? "mod paused for 3 s, then set up again" : "mod set up again on the next frame"));

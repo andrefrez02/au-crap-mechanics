@@ -257,6 +257,11 @@ namespace CrapMechanics
             float sx = m->c0.x, sz = m->c2.z; if (System.Math.Abs(sx) < 1e-4f) sx = 1f; if (System.Math.Abs(sz) < 1e-4f) sz = 1f;
             *m = float4x4.Scale(new float3 { x = sx, y = sy, z = sz });
         }
+        /// <summary>0.43.0: the whole scale of a renderer that has a matrix.</summary>
+        public static unsafe void ScaleAll(EntityManager em, Entity e, float3 s)
+        {
+            var m = (Ecs.HasC(em, e, tiPTM) ? (float4x4*)em.GetComponentDataRawRW(e, tiPTM) : null); if (m != null) *m = float4x4.Scale(s);
+        }
         public static unsafe string Components(EntityManager em, Entity e)
         {
             try

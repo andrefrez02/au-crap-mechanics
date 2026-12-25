@@ -118,9 +118,13 @@ namespace CrapMechanics
             // 0.31.28: Rubber Seal (passive: RubberSeal.cs keeps the lip's contacts off in flight)
             ("SC_RubberSeal4", Kind.Seal, 0f), ("SC_RubberSeal2", Kind.Seal, 0f), ("SC_RubberSeal1", Kind.Seal, 0f), ("SC_RubberSealCorner", Kind.Seal, 0f),   // seal redo: pipe sizes
             ("SC_MiniRubberSeal4", Kind.Seal, 0f), ("SC_MiniRubberSeal2", Kind.Seal, 0f), ("SC_MiniRubberSeal1", Kind.Seal, 0f), ("SC_MiniRubberSealCorner", Kind.Seal, 0f),
-            ("SC_RemoteComputer", Kind.Remote, 0f), ("SC_PhoneDock", Kind.Remote, 1f), ("SC_WrenchRack", Kind.Remote, 2f),
+            ("SC_RemoteComputer", Kind.Remote, 0f), ("SC_PhoneDock", Kind.Remote, 1f), ("SC_WrenchRack", Kind.Remote, 2f), ("SC_CueRack", Kind.Remote, 3f), ("SC_PutterRack", Kind.Remote, 4f), ("SC_TriangleRack", Kind.Remote, 5f),   // 0.43.0: stroke - 1 = the dock's tool
             ("SC_PilotSeat", Kind.Pilot, 0f), ("SC_Gyroscope", Kind.Gyro, 0f), ("SC_ReactionWheel", Kind.Gyro, 1f),
-            ("SC_Stabilizer", Kind.Gyro, 2f), ("SC_MiniStabilizer", Kind.Gyro, 2f) };   // 0.36.1: + Mini Stabilizer (Stabilizer.cs tells it by the prefab)   // 0.33.1: Stabilizer.cs   // 0.32.0 (PilotSeat.cs, GyroSensor.cs, ReactionWheel.cs)   // remote control, delivery 1 (RemoteComputer.cs / Phone.cs)   // (MicroFrame sizes)   // 0.22.4: Piston End as a plate (normal/mini, fit both pistons)   // 0.19.0: mini solar panel (game only)   // 0.15.0 / 0.16.0 / 0.18.0 (battery and mini thruster: game only)
+            ("SC_Stabilizer", Kind.Gyro, 2f), ("SC_MiniStabilizer", Kind.Gyro, 2f),
+            ("SC_GravityGenerator", Kind.Transmission, 0f), ("SC_BallSmall", Kind.Transmission, 0f), ("SC_BallMedium", Kind.Transmission, 0f), ("SC_BallLarge", Kind.Transmission, 0f),
+            ("SC_ChessBoard", Kind.Transmission, 0f), ("SC_BallTiny", Kind.Transmission, 0f),
+            ("SC_BallRingTiny", Kind.Transmission, 0f), ("SC_BallRingSmall", Kind.Transmission, 0f), ("SC_BallRingMedium", Kind.Transmission, 0f), ("SC_BallRingLarge", Kind.Transmission, 0f),
+            ("SC_BallHoleTiny", Kind.Transmission, 0f), ("SC_BallHoleSmall", Kind.Transmission, 0f), ("SC_BallHoleMedium", Kind.Transmission, 0f), ("SC_BallHoleLarge", Kind.Transmission, 0f) };   // 0.43.0: GravityGen.cs finds them itself   // 0.36.1: + Mini Stabilizer (Stabilizer.cs tells it by the prefab)   // 0.33.1: Stabilizer.cs   // 0.32.0 (PilotSeat.cs, GyroSensor.cs, ReactionWheel.cs)   // remote control, delivery 1 (RemoteComputer.cs / Phone.cs)   // (MicroFrame sizes)   // 0.22.4: Piston End as a plate (normal/mini, fit both pistons)   // 0.19.0: mini solar panel (game only)   // 0.15.0 / 0.16.0 / 0.18.0 (battery and mini thruster: game only)
         /// <summary>0.12.15: is the name (with or without " M") a block of this mod?</summary>
         public static bool IsModBlock(string name)
         {
@@ -372,10 +376,13 @@ namespace CrapMechanics
             try { RingCables.GarageStep(em, dt); } catch (Exception ex) { WarnLimited("built-in ring: garage pass: " + ex.Message); }   // 0.31.36: Bearings with Slip Ring standing in the garage (twice a second)
             try { Multi.Step(em, dt); } catch (Exception ex) { WarnLimited("multiplayer: " + ex.Message); }   // 0.24.0-mp
             try { ModNet.Step(em, dt); } catch (Exception ex) { WarnLimited("mod channel: " + ex.Message); }   // 0.28.0
+            try { Knobs.TellStep(em, dt); } catch (Exception ex) { WarnLimited("multiplayer: settings to the clients: " + ex.Message); }   // 0.43.0u
+            PoseStep(em, dt);   // 0.43.0u (ClientDrive.cs)
+            try { BlockFriction.Step(em, dt); } catch (Exception ex) { WarnLimited("friction: " + ex.Message); }   // 0.43.0
             try { Signal.Step(em, dt); } catch (Exception ex) { WarnLimited("signal: " + ex.Message); }   // 0.24.0: transmitter stuck without signal
             Levers.Step(em, dt); T("levers");
             TurretsStep(em, dt); T("turrets");
-            PilotStep(em, dt); GyroStep(em, dt); WheelsVisual(em, dt); StabVisual(em, dt); ArmStep(em, dt); T("pilot seat / gyroscope");   // 0.32.0; 0.32.1: + the flywheels' drawing
+            PilotStep(em, dt); GyroStep(em, dt); WheelsVisual(em, dt); StabVisual(em, dt); GravStep(em, dt); try { RingStep(em, dt); } catch (Exception exR) { WarnLimited("ball rings: " + exR.Message); } try { ChessStep(em, dt); } catch (Exception exC) { WarnLimited("chess: " + exC.Message); } ArmStep(em, dt); T("pilot seat / gyroscope");   // 0.32.0; 0.32.1: + the flywheels' drawing
         }
 
         // PhysicsStep.SolverIterationCount (+20): the game uses 8 (Core._solverIterations, set in its constructor [recon_managed/Core__g3_core_04.cs:398;
@@ -548,7 +555,7 @@ namespace CrapMechanics
                 if (PREFABS[i].kind != Kind.Motor && Ecs.IsGameDecoupler(em, e)) { ignored.Add(key); continue; }
                 if (PREFABS[i].kind == Kind.Transmission || PREFABS[i].kind == Kind.End || PREFABS[i].kind == Kind.Seal) { ignored.Add(key); continue; }   // 0.15.0: only read by MapAxes; 0.20.0: the Piston End is only searched for by the piston
                 if (PREFABS[i].kind == Kind.Radio) { Radio.Track(e); continue; }   // 0.18.0
-                if (PREFABS[i].kind == Kind.Remote) { RemoteComputer.Track(e, PREFABS[i].stroke >= 1f, false, PREFABS[i].stroke == 2f); continue; }   // remote control (delivery 1)
+                if (PREFABS[i].kind == Kind.Remote) { RemoteComputer.Track(e, PREFABS[i].stroke >= 1f, false, PREFABS[i].stroke >= 2f, System.Math.Max(0, (int)PREFABS[i].stroke - 1)); continue; }   // remote control (delivery 1)
                 if (PREFABS[i].kind == Kind.Pilot) { PilotTrack(e); continue; }   // 0.32.0
                 if (PREFABS[i].kind == Kind.Gyro) { if (PREFABS[i].stroke == 2f) StabTrack(e); else if (PREFABS[i].stroke == 1f) WheelTrack(e); else GyroTrack(e); continue; }   // 0.32.0
                 if (PREFABS[i].kind == Kind.Recoupler) { Couplers.NewRecoupler(e); continue; }
@@ -3164,10 +3171,11 @@ namespace CrapMechanics
             try { ForgetWeldFirst(); } catch (Exception) { }   // 0.31.23
             try { Multi.Forget(); ModNet.Forget(); } catch (Exception) { }   // 0.28.0
             try { ForgetTurrets(); } catch (Exception) { }
+            try { ForgetGrav(); } catch (Exception) { }   // 0.43.0
             try { ForgetExtras(); } catch (Exception) { }   // 0.32.0
             try { Thrusters.Forget(); } catch (Exception) { }   // 0.30.0
             try { BlackBox.Forget(); } catch (Exception) { }   // 0.31.1
-            try { Hotbar.Forget(); RemoteComputer.Forget(); HudFeed.Forget(); Phone.Forget(); Wrench.Forget(); ChipCollision.Forget(); } catch (Exception) { }   // remote control (delivery 1; delivery 2: the hotbar first, every carried phone is back on its dock)
+            try { Hotbar.Forget(); RemoteComputer.Forget(); HudFeed.Forget(); Phone.Forget(); Wrench.Forget(); ChipCollision.Forget(); BallCollision.Forget(); } catch (Exception) { }   // remote control (delivery 1; delivery 2: the hotbar first, every carried phone is back on its dock)
             try { RingVisual.WorldGone(); RingCables.WorldGone(); } catch (Exception) { }   // 0.31.36: built-in rings (the world is gone: nothing to put back)
             ModLog.Info("after world unload: mod state cleared (joints, motors, beacons, radios, levers, turrets)");
         }

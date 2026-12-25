@@ -2630,6 +2630,432 @@ def mini_stabilizer(ports=None):
     return half(c), half(p), out
 
 
+# ------------------------------------------------------------------ 0.43.0 Gravity Generator (Andre: "something like the wind shield generator, only
+# a gravity generator ... to build a claw machine, billiards, basketball") and the Balls. 1 x 0.75 x 1 m (8x6x8 cells), glue on all 6 faces.
+# A base with four curved claws around a glowing core and two tilted rings that turn against each other (GravityGen.cs, faster with the field);
+# "led_field" is a cube of 1 m edges, only its edges, that the plugin stretches to the size of the area while the Wrench is in the hand.
+GRAV_BOUNDS = (1.0, 0.75, 1.0)
+GRAV_PORTS = [((-0.3125, -0.3125, 0.4375), 4, 0), ((-0.1875, -0.3125, 0.4375), 4, 0), ((0.0625, -0.3125, 0.4375), 4, 1), ((0.3125, -0.3125, 0.4375), 4, 2)]   # AREA, GRAVITY, field, power
+GRAV_TOP = -0.175
+GRAV_CORE_Y = 0.10                   # core 0.10, ring A +4 mm, ring B +8 mm, the area's edges +12 mm: GravityGen.cs tells them apart by that
+GRAV_BLUE = (92, 120, 236, 54)
+
+
+def _shifted(m, dy):
+    """the same mesh with its origin dy higher (an extra renderer that sits at +dy and draws where the model was built)"""
+    r = Mesh(); r.merge(m, (0, -dy, 0)); return r
+
+
+GRAV_WELL = lambda r: 0.045 - 0.00605 / (r - 0.0322)          # height of the well's surface over the base's top, at radius r (a 1/r well)
+GRAV_WELL_R = (0.435, 0.385, 0.335, 0.29, 0.25, 0.212, 0.178, 0.148, 0.122, 0.101, 0.084, 0.07)
+
+
+def gravity_generator(ports=None):
+    """0.43.0b (Andre: "the models are very ugly" — he picked the gravity well): a dish whose grid sinks to a black mass in the middle, a rim
+    round it and four low emitters on the corners. Extras: "led_core" = the grid's lines, the glow under the mass and the emitters' tips (the
+    plugin colours them: blue = pulls, orange = pushes, brighter = stronger); "RingA"/"RingB" = marbles that orbit in the well while it works;
+    "led_field" = the edges of the area."""
+    c, p = Mesh(), Mesh()
+    ports = ports or GRAV_PORTS
+    hx, hy = GRAV_BOUNDS[0] / 2, GRAV_BOUNDS[1] / 2; top = GRAV_TOP; yv = (-hy + top) / 2; gy = GRAV_CORE_Y
+    side = lambda: [centered_recess(yv, 0, 0.1, 0.8, 0.006, PAINT, DARK, [centered_recess(yv, z, 0.06, 0.04, 0.012, BLACK, DARK) for z in (-0.3, -0.2, -0.1, 0.1, 0.2, 0.3)])]
+    back = [centered_recess(0, yv, 0.8, 0.1, 0.006, PAINT, DARK, [centered_recess(x, yv, 0.04, 0.06, 0.012, BLACK, DARK) for x in (-0.3, -0.2, -0.1, 0.1, 0.2, 0.3)])]
+    # the pit under the well's throat (the dish covers it: it only takes the base's top face out of the way where the well goes below it)
+    rec = {"+z": ports_on_face(c, ports, 2, 1, hx), "+x": side(), "-x": side(), "-z": back,
+           "-y": [centered_recess(0, 0, 0.8, 0.8, 0.012, PAINT, DARK)], "+y": [centered_recess(0, 0, 0.46, 0.46, 0.14, BLACK, BLACK)]}
+    p.chamfered_box(-hx, hx, -hy, top, -hx, hx, PAINT, top=0.02, base=0.01, vert=0.03, recesses=rec)
+    R0 = 0.47; rs = GRAV_WELL_R; ys = [top + GRAV_WELL(r) for r in rs]
+    # ---- rim
+    c.ring(1, (0, top + 0.03, 0), rs[0], R0, 0.06, LIGHT, n=48, chamfer=0.012)
+    for i in range(16):
+        a = 2 * math.pi * (i + 0.5) / 16
+        c.screw(((R0 - 0.0175) * math.cos(a), top + 0.06, (R0 - 0.0175) * math.sin(a)), 1, 1, 0.009, 0.005, MEDIUM)
+    # ---- the well: bands that get darker towards the throat
+    cols = [MEDIUM, DARK]
+    for i in range(len(rs) - 1):
+        c.lathe([(rs[i], ys[i]), (rs[i + 1], ys[i + 1])], 1, (0, 0, 0), cols[i % 2] if i < 8 else BLACK, n=48, lids=False)   # r going down = facing up
+    # ---- the mass: a black ball that hangs in the throat
+    c.sphere((0, top - 0.02, 0), 0.085, BLACK, n=28, m=16)
+    c.ring(1, (0, top - 0.02, 0), 0.085, 0.097, 0.012, GOLD, n=28)
+    # ---- four low emitters on the corners
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            c.cylinder(1, (sx * 0.425, top + 0.012, sz * 0.425), 0.062, 0.024, LIGHT, n=14, chamfer=0.006)
+            c.cylinder(1, (sx * 0.425, top + 0.06, sz * 0.425), 0.046, 0.08, MEDIUM, n=14, chamfer=0.008)
+            c.ring(1, (sx * 0.425, top + 0.062, sz * 0.425), 0.046, 0.052, 0.014, GOLD, n=14)
+    # ---- extras
+    core = Mesh()
+    for i in range(1, len(rs) - 1):                                               # contour lines
+        core.ring(1, (0, ys[i] + 0.0025, 0), rs[i] - 0.005, rs[i], 0.005, LED_WHITE, n=48)
+    for i in range(8):                                                            # the grid's spokes
+        a = 2 * math.pi * i / 8
+        core.tube([(r * math.cos(a), y + 0.004, r * math.sin(a)) for r, y in zip(rs, ys)], 0.0035, LED_WHITE, n=4, elbows=False)
+    core.cylinder(1, (0, ys[-1] + 0.002, 0), rs[-1], 0.004, LED_WHITE, n=24)      # the glow under the mass
+    for sx in (-1, 1):
+        for sz in (-1, 1): core.cylinder(1, (sx * 0.425, top + 0.105, sz * 0.425), 0.03, 0.012, LED_WHITE, n=14, chamfer=0.003)
+    ra, rb = Mesh(), Mesh()
+    for m, r, n, br, col in ((ra, 0.30, 3, 0.022, LIGHT), (rb, 0.19, 2, 0.018, GOLD)):   # marbles in orbit
+        for i in range(n):
+            a = 2 * math.pi * i / n + 0.4
+            m.sphere((r * math.cos(a), top + GRAV_WELL(r) + br * 0.9, r * math.sin(a)), br, col, n=12, m=8)
+    fld = Mesh(); h, e = 0.5, 0.004
+    for u in (-h, h):
+        for v in (-h, h):
+            fld.box(-h, h, u - e, u + e, v - e, v + e, LED_WHITE); fld.box(u - e, u + e, -h, h, v - e, v + e, LED_WHITE); fld.box(u - e, u + e, v - e, v + e, -h, h, LED_WHITE)
+    # (a tiny, uneven scale: nothing is seen until the plugin stretches it, and the game then keeps a full matrix for the renderer, which the plugin needs to stretch it, like the piston's rod)
+    return c, p, [("led_core", _shifted(core, gy), (0.0, gy, 0.0), (1, 1, 1)), ("RingA", _shifted(ra, gy + 0.004), (0.0, gy + 0.004, 0.0), (1, 1, 1), (0, 0, 0)),
+                  ("RingB", _shifted(rb, gy + 0.008), (0.0, gy + 0.008, 0.0), (1, 1, 1), (0, 0, 0)), ("led_field", fld, (0.0, gy + 0.012, 0.0), (0.002, 0.0015, 0.002))]
+
+
+BALLS = {"SC_BallSmall": 0.25, "SC_BallMedium": 0.5, "SC_BallLarge": 1.0, "SC_BallTiny": 0.125}   # 0.43.0: + a 12.5 cm one (pool, mini golf): one cell, so two side by side touch
+# (it was 6 cm in a 0.125 m cell; Andre: they could not be put touching each other for the break — "make the little ball bigger")
+BALL_CELL = {}                                              # (a block bigger than its ball: none now)
+BALL_LOOKS = ("LookPool", "LookFootball", "LookBasket")     # the Wrench's "Look" (GravityGen.cs BallLook): 0, 1, 2
+BALL_LOOK_OF = {0.25: 0, 0.5: 1, 1.0: 2, 0.125: 0}                    # the look each size comes with
+BALL_LOOK_Y = 0.001                                         # look k sits (k + 1) mm above the ball's centre: the plugin tells them apart by that
+BALL_HIDDEN = 0.001                                         # scale of the looks that are not shown
+BALL_WHITE = (228, 228, 228, 54)
+BALL_UP, BALL_IN = 1.012, 0.975                             # a look's patches stand 1.2 % over the sphere; their edges go down into it
+
+
+def _sub_tris(tris, n):
+    N = lambda v: v / np.linalg.norm(v)
+    for _ in range(n):
+        o = []
+        for a, b, c in tris:
+            ab, bc, ca = N(a + b), N(b + c), N(c + a)
+            o += [(a, ab, ca), (b, bc, ab), (c, ca, bc), (ab, bc, ca)]
+        tris = o
+    return tris
+
+
+def _sub_edge(a, b, n):
+    """the points the edge a-b gets in _sub_tris(.., n) (so a skirt follows the patch's border exactly)"""
+    pts = [a, b]
+    for _ in range(n):
+        o = [pts[0]]
+        for i in range(len(pts) - 1):
+            m = pts[i] + pts[i + 1]; o += [m / np.linalg.norm(m), pts[i + 1]]
+        pts = o
+    return pts
+
+
+def _patch(m, corners, mid, r, color, n=2):
+    """a patch lying on the sphere: the fan mid-corners, raised to BALL_UP, with a skirt that goes down into the sphere all round"""
+    k = len(corners)
+    for i in range(k):
+        a, b = corners[i], corners[(i + 1) % k]
+        for t in _sub_tris([(mid, a, b)], n): m.tri(*[v * r * BALL_UP for v in t], color, center=(0, 0, 0))
+        e = _sub_edge(a, b, n)
+        for j in range(len(e) - 1):
+            m.quad_(e[j] * r * BALL_UP, e[j + 1] * r * BALL_UP, e[j + 1] * r * BALL_IN, e[j] * r * BALL_IN, color, center=mid * r * 0.9)
+
+
+def ball_sphere(r, n=4):
+    """the ball itself: an octahedron split n times (the same triangles all over), all paintable"""
+    V = [np.array(v, float) for v in ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1))]
+    p = Mesh()
+    for t in _sub_tris([(V[a], V[b], V[c]) for a, b, c in ((0, 2, 4), (2, 1, 4), (1, 3, 4), (3, 0, 4), (2, 0, 5), (1, 2, 5), (3, 1, 5), (0, 3, 5))], n):
+        p.tri(*[v * r for v in t], PAINT, center=(0, 0, 0))
+    return p
+
+
+def ball_look(k, r):
+    """What a look adds over the paintable sphere. 0 pool ball: a light round spot on two opposite sides; 1 football: the twelve dark
+    pentagons; 2 basketball: three dark seams."""
+    m = Mesh(); N = lambda v: v / np.linalg.norm(v)
+    if k == 0:
+        for sg in (-1, 1):
+            ax = np.array([0, 0, sg], float); u, w = np.array([1.0, 0, 0]), np.array([0, 1.0, 0]); ang = math.radians(24)
+            _patch(m, [N(ax * math.cos(ang) + (u * math.cos(2 * math.pi * i / 20) + w * math.sin(2 * math.pi * i / 20)) * math.sin(ang)) for i in range(20)], ax, r, BALL_WHITE, n=1)
+    elif k == 1:
+        t = (1 + 5 ** 0.5) / 2
+        V = [N(np.array(v, float)) for v in ((-1, t, 0), (1, t, 0), (-1, -t, 0), (1, -t, 0), (0, -1, t), (0, 1, t), (0, -1, -t), (0, 1, -t), (t, 0, -1), (t, 0, 1), (-t, 0, -1), (-t, 0, 1))]
+        F = [(0, 11, 5), (0, 5, 1), (0, 1, 7), (0, 7, 10), (0, 10, 11), (1, 5, 9), (5, 11, 4), (11, 10, 2), (10, 7, 6), (7, 1, 8), (3, 9, 4), (3, 4, 2), (3, 2, 6), (3, 6, 8), (3, 8, 9), (4, 9, 5), (2, 4, 11), (6, 2, 10), (8, 6, 7), (9, 8, 1)]
+        for i in range(12):
+            nb = sorted({j for f in F if i in f for j in f if j != i})
+            u = N(np.cross(V[i], (1, 0.3, 0.2))); w = np.cross(V[i], u)
+            nb.sort(key=lambda j: math.atan2(V[j] @ w, V[j] @ u))
+            _patch(m, [N(V[i] * 2 / 3 + V[j] / 3) for j in nb], V[i], r, DARK, n=2)
+    else:
+        for ax in (0, 1, 2): m.ring(ax, (0, 0, 0), r * BALL_IN, r * BALL_UP, r * 0.045, DARK, n=64)
+    return m
+
+
+def ball(d):
+    """0.43.0b (Andre: "the models are very ugly ... one of each by default, and the Wrench changes it to the other looks whatever the size").
+    The ball is one paintable sphere with round normals (gen_meshes: "smooth"); each look is an extra renderer over it, and the two that are
+    not this size's own are born hidden (scale BALL_HIDDEN). The plugin shows the one the Wrench asks for."""
+    r = d / 2; p = ball_sphere(r, 4 if d > 0.2 else 3); p.smooth = np.zeros(3)
+    ex = []
+    for k, sfx in enumerate(BALL_LOOKS):
+        y = BALL_LOOK_Y * (k + 1); m = _shifted(ball_look(k, r), y)
+        if k != 2: m.smooth = np.array([0, -y, 0], float)      # the patches are part of the round surface; the seams are flat bands
+        s = 1 if k == BALL_LOOK_OF[d] else BALL_HIDDEN
+        ex.append((sfx, m, (0.0, y, 0.0), (s, s, s)))
+    return Mesh(), p, ex
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------
+# 0.43.0 (Andre: "add a chess board ... with rules ... the three sizes"): Chess.cs. The board is one block (1, 2 or 4 m square); its 32
+# pieces, 4 spare queens a side (promotions) and the marks (the square aimed at, the selected one, the last move, the squares a piece may
+# go to) are extra renderers of the block that the plugin puts on their squares — nothing of them collides.
+# White plays from -Z (rank 1) towards +Z; the a file is at -X; a1 is a dark square.
+CHESS = {"SC_ChessBoard": (1.0, 0.125, 10)}   # side, thickness, kg   (0.43.0: Andre — "the smallest board is the ideal size, take the others out")
+CHESS_SQUARE = 0.1125                      # a square, as a part of the board's side (the frame round the 8 x 8 is 5 % of the side)
+CHESS_HIDDEN, CHESS_HIDDEN_DX = 0.001, 0.0002   # scale of what is not shown; hidden renderer j rests at x = (j + 1) * CHESS_HIDDEN_DX, z = 0
+CHESS_SPARE = 4                            # spare queens a side
+CHESS_DOTS = 27                            # the most squares one piece can go to
+CHESS_WHITE, CHESS_BLACK, CHESS_LIGHT_SQ, CHESS_DARK_SQ = (232, 232, 232, 54), (34, 34, 34, 54), (205, 205, 205, 54), (92, 92, 92, 54)
+CHESS_ORDER = [("P", f, 1) for f in range(8)] + [("N", 1, 0), ("N", 6, 0), ("B", 2, 0), ("B", 5, 0), ("R", 0, 0), ("R", 7, 0), ("Q", 3, 0), ("K", 4, 0)]   # kind, file, rank from its own side
+
+
+def _plate_x(m, pts, hx, color):
+    """A plate cut along the outline pts = [(z, y)] (counter-clockwise seen from +X, need not be convex), from x = -hx to +hx."""
+    def area2(a, b, c): return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+    def inside(q, a, b, c): return area2(a, b, q) > 1e-12 and area2(b, c, q) > 1e-12 and area2(c, a, q) > 1e-12
+    idx = list(range(len(pts))); tris = []
+    while len(idx) > 3:
+        for k in range(len(idx)):
+            i0, i1, i2 = idx[k - 1], idx[k], idx[(k + 1) % len(idx)]
+            if area2(pts[i0], pts[i1], pts[i2]) <= 1e-12: continue
+            if any(inside(pts[j], pts[i0], pts[i1], pts[i2]) for j in idx if j not in (i0, i1, i2)): continue
+            tris.append((i0, i1, i2)); idx.pop(k); break
+        else: break
+    if len(idx) == 3: tris.append(tuple(idx))
+    V = lambda i, x: (x, pts[i][1], pts[i][0])
+    for a, b, c in tris:
+        m.tri(V(a, hx), V(b, hx), V(c, hx), color, nrm=(1, 0, 0)); m.tri(V(a, -hx), V(b, -hx), V(c, -hx), color, nrm=(-1, 0, 0))
+    cz = sum(q[0] for q in pts) / len(pts); cy = sum(q[1] for q in pts) / len(pts)
+    for i in range(len(pts)):
+        j = (i + 1) % len(pts); dz, dy = pts[j][0] - pts[i][0], pts[j][1] - pts[i][1]
+        m.quad_(V(i, -hx), V(j, -hx), V(j, hx), V(i, hx), color, nrm=(0, -dz, dy))   # outward for a counter-clockwise outline (z right, y up)
+
+
+def chess_ports(name):
+    """0.43.0, second layout (Andre: "outputs with the coordinates of the last move ... some way to play with the math and logic blocks";
+    "on one of the sides, so no cable comes out towards a player" -> the two sides no player sits at): the outputs on +X, the inputs on -X,
+    one port a cell from the white side (-Z) to the black side. The order is the plugin's (Chess.cs):
+      0 RESET in | 1 TURN, 2 STATE, 3 FROM column, 4 FROM row, 5 TO column, 6 TO row, 7 MOVES, 8 REFUSED out |
+      9 FROM column, 10 FROM row, 11 TO column, 12 TO row, 13 MOVE, 14 BOT in."""
+    S, th, _ = CHESS[name]; y = 0.0 if th <= 0.125 else -th / 2 + 0.0625; x = S / 2 - 0.0625
+    z = lambda k: -S / 2 + 0.0625 + 0.125 * k
+    ps = [((-x, y, z(0)), 1, 0)]
+    ps += [((x, y, z(k)), 0, 1) for k in range(8)]
+    ps += [((-x, y, z(k)), 1, 0) for k in range(1, 7)]
+    return ps
+
+
+def chess_piece(kind, s, color, n=12):
+    """One piece, standing on y = 0, sizes in squares (s)."""
+    m = Mesh(); L = lambda prof: m.lathe([(r * s, t * s) for r, t in prof], 1, (0, 0, 0), color, n=n, lids=True)
+    if kind == "P":
+        L([(0.30, 0), (0.30, 0.06), (0.24, 0.10), (0.13, 0.22), (0.10, 0.42), (0.17, 0.46), (0.17, 0.50), (0.09, 0.53), (0, 0.53)])
+        m.sphere((0, 0.64 * s, 0), 0.14 * s, color, n=n, m=6)
+    elif kind == "R":
+        L([(0.33, 0), (0.33, 0.08), (0.26, 0.12), (0.20, 0.30), (0.19, 0.62), (0.27, 0.66), (0.27, 0.90), (0.20, 0.90), (0.20, 0.80), (0, 0.80)])
+    elif kind == "B":
+        L([(0.32, 0), (0.32, 0.07), (0.25, 0.11), (0.13, 0.28), (0.10, 0.58), (0.18, 0.62), (0.18, 0.66), (0.11, 0.69), (0.15, 0.80), (0.13, 0.92), (0.05, 1.04), (0, 1.06)])
+        m.sphere((0, 1.09 * s, 0), 0.045 * s, color, n=8, m=4)
+    elif kind == "Q":
+        L([(0.34, 0), (0.34, 0.08), (0.27, 0.12), (0.14, 0.32), (0.11, 0.78), (0.20, 0.82), (0.20, 0.86), (0.13, 0.90), (0.20, 1.10), (0.22, 1.16), (0.13, 1.16), (0.10, 1.12), (0, 1.12)])
+        m.sphere((0, 1.19 * s, 0), 0.065 * s, color, n=8, m=4)
+    elif kind == "K":
+        L([(0.34, 0), (0.34, 0.08), (0.27, 0.12), (0.15, 0.32), (0.12, 0.84), (0.21, 0.88), (0.21, 0.93), (0.14, 0.96), (0.20, 1.18), (0.20, 1.22), (0, 1.22)])
+        m.box(-0.035 * s, 0.035 * s, 1.22 * s, 1.46 * s, -0.035 * s, 0.035 * s, color)
+        m.box(-0.11 * s, 0.11 * s, 1.31 * s, 1.38 * s, -0.035 * s, 0.035 * s, color)
+    else:   # the knight looks at +Z (the black ones are turned round in the prefab): a horse's head cut out of a plate, on a round foot
+        L([(0.32, 0), (0.32, 0.07), (0.25, 0.11), (0.21, 0.22), (0, 0.22)])
+        outline = [(-0.19, 0.22), (0.15, 0.22), (0.12, 0.40), (0.03, 0.55), (0.13, 0.58), (0.30, 0.52), (0.35, 0.62), (0.27, 0.76), (0.12, 0.90),
+                   (0.07, 1.02), (0.00, 0.92), (-0.12, 0.86), (-0.21, 0.66), (-0.22, 0.42)]          # (z, y), counter-clockwise seen from +X
+        _plate_x(m, [(z * s, y * s) for z, y in outline], 0.11 * s, color)
+    return m
+
+
+def chess_board(name, ports=None):
+    S, th, _ = CHESS[name]; s = S * CHESS_SQUARE; hs = S / 2; top = th / 2; d = max(0.006, 0.006 * S); g = 0.004 * S; n = 12 if S < 1.5 else 16
+    ports = ports or chess_ports(name)
+    c, p = Mesh(), Mesh()
+    rec = {"+x": ports_on_face(c, ports, 0, 1, hs), "-x": ports_on_face(c, ports, 0, -1, -hs), "+y": [centered_recess(0, 0, 8 * s + g, 8 * s + g, d, BLACK, BLACK)], "-y": [centered_recess(0, 0, S * 0.8, S * 0.8, 0.008, PAINT, DARK)]}
+    p.chamfered_box(-hs, hs, -top, top, -hs, hs, PAINT, top=0.012, base=0.008, vert=0.02, recesses=rec)
+    for r in range(8):
+        for f in range(8):
+            x0, z0 = (f - 4) * s, (r - 4) * s
+            c.box(x0 + g / 2, x0 + s - g / 2, top - d, top - 0.002, z0 + g / 2, z0 + s - g / 2, CHESS_DARK_SQ if (f + r) % 2 == 0 else CHESS_LIGHT_SQ)
+    yb = top - 0.002                                           # where the pieces stand
+    ex = []; meshes = {}
+    def piece(kind, white):
+        k = kind + ("W" if white else "B")
+        if k not in meshes: meshes[k] = chess_piece(kind, s, CHESS_WHITE if white else CHESS_BLACK, n)
+        return k, meshes[k]
+    for white in (True, False):
+        for kind, f, rk in CHESS_ORDER:
+            r = rk if white else 7 - rk; k, m = piece(kind, white)
+            ex.append(("Piece", m, ((f - 3.5) * s, yb, (r - 3.5) * s), (1, 1, 1), (0, 0, 0) if white or kind != "N" else (0, 180, 0), k))
+    j = 0
+    def hidden(sfx, m, key):
+        nonlocal j
+        j += 1; ex.append((sfx, m, (round(j * CHESS_HIDDEN_DX, 6), yb, 0.0), (CHESS_HIDDEN,) * 3, (0, 0, 0), key))
+    for white in (True, False):
+        k, m = piece("Q", white)
+        for _ in range(CHESS_SPARE): hidden("Piece", m, k)
+    frame = Mesh(); w = 0.07 * s; h = max(0.004, 0.02 * s); e = s / 2 - g / 2
+    frame.box(-e, e, 0, h, -e, -e + w, LED_WHITE); frame.box(-e, e, 0, h, e - w, e, LED_WHITE); frame.box(-e, -e + w, 0, h, -e + w, e - w, LED_WHITE); frame.box(e - w, e, 0, h, -e + w, e - w, LED_WHITE)
+    for _ in range(4): hidden("led_mark", frame, "Mark")       # the square aimed at, the selected one, the last move's two
+    dot = Mesh(); dot.cylinder(1, (0, h / 2, 0), 0.15 * s, h, LED_WHITE, n=12)
+    for _ in range(CHESS_DOTS): hidden("led_dot", dot, "Dot")
+    return c, p, ex
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------
+# 0.43.0 (Andre: "just a ring with a sensor and an output that gives a signal, so the player has more room to be creative building the table
+# ... two versions, the ring alone and the ring with a block round it, one ring per ball size"). Rings.cs: the output pulses when a ball's
+# centre goes through the opening. "SC_BallRing<size>" = the ring on a small bracket (the glue is the bracket's back, -Z, and the port is under it:
+# a basketball hoop, a goal); "SC_BallHole<size>" = a flat tile with the opening in its middle (a pool pocket, a golf hole).
+# The colliders are the model's own pieces (a ring of prisms), so the ball really goes through.
+#                 ball   opening  ring wall  ring height  sides  bracket width  tile side  kg ring / tile
+RING = {"Tiny":   (0.125, 0.22,    0.015,     0.040,       16,    0.25,          0.5,       1, 5),
+        "Small":  (0.25,  0.44,    0.030,     0.050,       16,    0.25,          0.75,      3, 15),
+        "Medium": (0.5,   0.90,    0.050,     0.060,       24,    0.25,          1.25,      8, 40),
+        "Large":  (1.0,   1.40,    0.050,     0.060,       24,    0.25,          1.75,      15, 80)}
+RING_GREY = (120, 120, 120, 0)
+
+
+def ring_bounds(sz, tile):
+    _, din, w, _, _, _, side, _, _ = RING[sz]
+    return (side, 0.125, side) if tile else (din + 2 * w, 0.125, din + 2 * w + 0.125)
+
+
+def ring_ports(sz, tile):
+    b = ring_bounds(sz, tile)
+    if tile: return [((-0.0625, 0.0, -b[2] / 2 + 0.0625), 5, 1)]            # the signal: the tile's -Z side
+    return [((0.0 if round(b[0] / 0.125) % 2 else -0.0625, 0.0, -b[2] / 2 + 0.0625), 3, 1)]   # the hoop: under the bracket (its back is the glue face), in the middle of a cell
+
+
+def _ring_prisms(r0, r1f, y0, y1, n, zc=0.0):
+    """The ring between radius r0 and r1f(angle) as n prisms (each one convex), from y0 to y1."""
+    out = []
+    for k in range(n):
+        a0, a1 = 2 * math.pi * k / n, 2 * math.pi * (k + 1) / n
+        P = lambda r, a, y: (r * math.cos(a), y, zc + r * math.sin(a))
+        v = [P(r0, a0, y0), P(r0, a1, y0), P(r1f(a1), a1, y0), P(r1f(a0), a0, y0), P(r0, a0, y1), P(r0, a1, y1), P(r1f(a1), a1, y1), P(r1f(a0), a0, y1)]
+        m = Mesh(); ctr = np.mean(np.array(v), axis=0)
+        for q in ((0, 1, 2, 3), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)): m.quad_(v[q[0]], v[q[1]], v[q[2]], v[q[3]], RING_GREY, center=ctr)
+        out.append(m)
+    return out
+
+
+def ball_ring(sz, ports=None):
+    """The ring alone: a hoop on a bracket. Returns (body, paintable, extras, hulls)."""
+    _, din, w, hr, n, bw, _, _, _ = RING[sz]; b = ring_bounds(sz, False); hz = b[2] / 2; zc = 0.0625; ri, ro = din / 2, din / 2 + w
+    ports = ports or ring_ports(sz, False)
+    c, p = Mesh(), Mesh()
+    p.ring(1, (0, 0, zc), ri, ro, hr, PAINT, n=n, chamfer=min(0.008, w * 0.3))
+    c.ring(1, (0, hr / 2 + 0.0005, zc), ri + w * 0.3, ro - w * 0.3, 0.001, DARK, n=n)                      # a dark line round the top
+    zf = -hz + 0.125 + w * 0.6                                                                              # the bracket reaches into the ring's wall
+    p.chamfered_box(-bw / 2, bw / 2, -0.0625, 0.0625, -hz, zf, PAINT, 0.008, recesses={"-y": ports_on_face(c, ports, 1, -1, -0.0625)})
+    led = Mesh(); led.box(-bw * 0.28, bw * 0.28, 0, 0.004, -0.012, 0.012, LED_WHITE)
+    hulls = _ring_prisms(ri, lambda a: ro, -hr / 2, hr / 2, min(n, 16), zc)
+    hb = Mesh(); hb.box(-bw / 2, bw / 2, -0.0625, 0.0625, -hz, -hz + 0.125, RING_GREY); hulls.append(hb)
+    return c, p, [("led", led, (0.0, 0.0625, -hz + 0.05), (1, 1, 1))], hulls
+
+
+def ball_hole(sz, ports=None):
+    """The ring in a block: a flat tile with the opening in its middle. Returns (body, paintable, extras, hulls)."""
+    _, din, w, _, n, _, side, _, _ = RING[sz]; hs = side / 2; ri = din / 2; y0, y1 = -0.0625, 0.0625
+    n = n if n % 8 == 0 else 16                                                                             # (the square's corners must fall on a cut)
+    ports = ports or ring_ports(sz, True)
+    edge = lambda a: hs / max(abs(math.cos(a)), abs(math.sin(a)))                                           # where the ray at angle a leaves the square
+    c, p = Mesh(), Mesh()
+    P = lambda r, a, y: (r * math.cos(a), y, r * math.sin(a))
+    px = ports[0][0][0]; hw = PORT_SIDE / 2
+    for k in range(n):
+        a0, a1 = 2 * math.pi * k / n, 2 * math.pi * (k + 1) / n
+        for y, up in ((y1, 1), (y0, -1)): p.quad_(P(ri, a0, y), P(ri, a1, y), P(edge(a1), a1, y), P(edge(a0), a0, y), PAINT, nrm=(0, up, 0))
+        mid = (a0 + a1) / 2
+        c.quad_(P(ri, a0, y0), P(ri, a1, y0), P(ri, a1, y1), P(ri, a0, y1), DARK, nrm=(-math.cos(mid), 0, -math.sin(mid)))   # the opening's wall
+        e0, e1 = P(edge(a0), a0, 0), P(edge(a1), a1, 0)
+        if abs(e0[2] + hs) < 1e-9 and abs(e1[2] + hs) < 1e-9: continue                                      # the -Z side is made below (the port's pocket)
+        p.quad_((e0[0], y0, e0[2]), (e1[0], y0, e1[2]), (e1[0], y1, e1[2]), (e0[0], y1, e0[2]), PAINT, nrm=(math.cos(mid), 0, math.sin(mid)))
+    # the -Z side, with the pocket of the port: the wall left and right of it, the strips over and under it, the pocket's four walls and bottom
+    z = -hs; zi = z + PORT_DEPTH
+    for x0, x1 in ((-hs, px - hw), (px + hw, hs)): p.quad_((x0, y0, z), (x1, y0, z), (x1, y1, z), (x0, y1, z), PAINT, nrm=(0, 0, -1))
+    for ya, yb in ((y0, -hw), (hw, y1)): p.quad_((px - hw, ya, z), (px + hw, ya, z), (px + hw, yb, z), (px - hw, yb, z), PAINT, nrm=(0, 0, -1))
+    c.quad_((px - hw, -hw, zi), (px + hw, -hw, zi), (px + hw, hw, zi), (px - hw, hw, zi), BLACK, nrm=(0, 0, -1))
+    for (xa, ya, xb, yb, nx, ny) in ((px - hw, -hw, px - hw, hw, 1, 0), (px + hw, -hw, px + hw, hw, -1, 0), (px - hw, -hw, px + hw, -hw, 0, 1), (px - hw, hw, px + hw, hw, 0, -1)):
+        c.quad_((xa, ya, z), (xb, yb, z), (xb, yb, zi), (xa, ya, zi), DARK, nrm=(nx, ny, 0))
+    port_frame(c, 2, -1, z, px, 0.0)
+    c.ring(1, (0, y1 + 0.0006, 0), ri, ri + max(0.006, w * 0.35), 0.0012, LIGHT, n=n)                      # a light rim round the opening
+    led = Mesh(); led.box(-0.02, 0.02, 0, 0.003, -0.008, 0.008, LED_WHITE)
+    return c, p, [("led", led, (px, y1, -hs + 0.035), (1, 1, 1))], _ring_prisms(ri, edge, y0, y1, n)
+
+
+RING_BLOCKS = {}                                               # name -> (size, tile)
+for _sz in RING:
+    RING_BLOCKS["SC_BallRing" + _sz] = (_sz, False); RING_BLOCKS["SC_BallHole" + _sz] = (_sz, True)
+for _n, (_sz, _tile) in RING_BLOCKS.items():
+    HULL_OVERRIDE[_n] = (ball_hole(_sz) if _tile else ball_ring(_sz))[3]
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------
+# 0.43.0 (Andre: "make the cues ... taken from a rack and used through the flight inventory", "make the ball rack like the wrench and the
+# cues, so I can use it again in the simulation"): three hand tools, each on a rack of its own like the Wrench on the Wrench Rack — the
+# tool is the rack's toggle (taken with E in flight: Phone.cs / Hotbar.cs; what it does: GameTools.cs). The tools lie along Z, the
+# working end at +Z; their mesh is around the toggle's pivot (the copy drawn in the hand uses the same mesh).
+TOOL_WOOD, TOOL_DARK, TOOL_WHITE, TOOL_BLUE = (186, 138, 86, 54), (36, 36, 38, 54), (232, 232, 226, 54), (40, 96, 205, 54)
+TOOL_RACKS = {"SC_CueRack": ("cue", (0.25, 0.125, 1.5), 2.5), "SC_PutterRack": ("putter", (0.25, 0.125, 1.0), 2.0), "SC_TriangleRack": ("triangle", (0.75, 0.125, 0.75), 3.0)}
+TOOL_PIVOT = {"cue": (0.0, -0.0125, 0.0), "putter": (0.0, -0.0185, 0.0), "triangle": (0.0, -0.0465, 0.0)}
+TOOL_CLICK = {"cue": ((0, 0.0, 0), (0, 0, 0), (0.09, 0.07, 1.42), 0), "putter": ((0.03, 0.0, 0), (0, 0, 0), (0.15, 0.06, 0.94), 0), "triangle": ((0, 0.015, 0), (0, 0, 0), (0.70, 0.05, 0.62), 0)}
+
+
+def pool_cue():
+    m = Mesh()
+    for z0, z1, r, col in ((-0.70, -0.69, 0.024, TOOL_WHITE), (-0.69, -0.38, 0.025, TOOL_DARK), (-0.38, -0.365, 0.026, TOOL_WHITE), (-0.365, -0.05, 0.022, TOOL_WOOD),
+                           (-0.05, 0.30, 0.0185, TOOL_WOOD), (0.30, 0.655, 0.015, TOOL_WOOD), (0.655, 0.685, 0.0135, TOOL_WHITE), (0.685, 0.70, 0.013, TOOL_BLUE)):
+        m.cylinder(2, (0, 0, (z0 + z1) / 2), r, z1 - z0, col, n=12)
+    return m
+
+
+def putter():
+    m = Mesh()
+    m.cylinder(2, (0, 0, -0.325), 0.016, 0.25, TOOL_DARK, n=12)                    # grip
+    m.cylinder(2, (0, 0, 0.11), 0.009, 0.62, STEEL, n=8)                           # shaft
+    m.chamfered_box(-0.03, 0.10, -0.018, 0.018, 0.42, 0.47, STEEL_DARK, c=0.004)   # head, its foot to +X
+    m.box(-0.022, 0.092, -0.012, 0.012, 0.4701, 0.4705, TOOL_WHITE)                # the face that hits
+    return m
+
+
+def ball_triangle(side=0.70, wall=0.022, hgt=0.03):
+    """The triangle that racks the balls: flat on XZ, its apex to +Z, from y = 0 up."""
+    m = Mesh(); h = side * math.sqrt(3) / 2; k = (h / 3 - wall) / (h / 3)
+    O = [(0.0, 2 * h / 3), (-side / 2, -h / 3), (side / 2, -h / 3)]; I = [(x * k, z * k) for x, z in O]
+    for i in range(3):
+        a, b = O[i], O[(i + 1) % 3]; c, d = I[(i + 1) % 3], I[i]
+        P = lambda q, y: (q[0], y, q[1])
+        ctr = ((a[0] + b[0] + c[0] + d[0]) / 4, hgt / 2, (a[1] + b[1] + c[1] + d[1]) / 4)
+        m.quad_(P(a, hgt), P(b, hgt), P(c, hgt), P(d, hgt), TOOL_WOOD, center=ctr); m.quad_(P(a, 0), P(b, 0), P(c, 0), P(d, 0), TOOL_WOOD, center=ctr)
+        m.quad_(P(a, 0), P(b, 0), P(b, hgt), P(a, hgt), TOOL_WOOD, center=ctr); m.quad_(P(d, 0), P(c, 0), P(c, hgt), P(d, hgt), TOOL_DARK, center=ctr)
+    return m
+
+
+def tool_rack(name):
+    key, b, _ = TOOL_RACKS[name]; hx, hz = b[0] / 2, b[2] / 2
+    c, p = Mesh(), Mesh()
+    p.chamfered_box(-hx + 0.01, hx - 0.01, -0.0625, -0.0505, -hz + 0.015, hz - 0.015, PAINT, top=0.004, base=0.002, vert=0.01)   # plate
+    for k in range(4):
+        screw_hole(c, ((hx - 0.035) * (1 if k % 2 else -1), -0.0505, (hz - 0.045) * (1 if k < 2 else -1)), 1, 1, 0.006)
+    if key == "triangle":
+        for x, z in ((0.0, 0.2), (-0.18, -0.12), (0.18, -0.12)): c.box(x - 0.008, x + 0.008, -0.0505, -0.0465, z - 0.008, z + 0.008, DARK)   # pads
+        tool = ball_triangle()
+    else:
+        zc = 0.45 if key == "cue" else 0.3; top = TOOL_PIVOT[key][1] - (0.02 if key == "cue" else 0.008)
+        for z in (-zc, zc):
+            for x in (-0.034, 0.034): c.box(x - 0.006, x + 0.006, -0.0505, top + 0.022, z - 0.012, z + 0.012, DARK)   # the posts beside it
+            c.box(-0.034, 0.034, -0.0505, top, z - 0.012, z + 0.012, DARK)                                           # the cradle under it
+        tool = pool_cue() if key == "cue" else putter()
+    return c, p, [(key, tool, TOOL_PIVOT[key], (1, 1, 1), (0, 0, 0))]
+
+
 def models(ports_per_block):
     """ports_per_block: name -> [(pos, direction, kind)] (comes from gen_prefabs)."""
     P = lambda n: ports_per_block.get(n, [])
@@ -2664,6 +3090,10 @@ def models(ports_per_block):
     r["SC_Gyroscope"] = gyroscope(P("SC_Gyroscope")); r["SC_ReactionWheel"] = reaction_wheel(P("SC_ReactionWheel"))   # 0.32.0
     r["SC_Suspension"] = suspension(); r["SC_Stabilizer"] = stabilizer(P("SC_Stabilizer"))   # 0.33.1
     r["SC_MiniStabilizer"] = mini_stabilizer(P("SC_MiniStabilizer"))   # 0.36.1
+    r["SC_GravityGenerator"] = gravity_generator(P("SC_GravityGenerator"))   # 0.43.0
+    for n_, d_ in BALLS.items(): r[n_] = ball(d_)
+    for n_ in CHESS: r[n_] = chess_board(n_, P(n_))   # 0.43.0
+    for n_, (sz_, tile_) in RING_BLOCKS.items(): r[n_] = (ball_hole(sz_, P(n_)) if tile_ else ball_ring(sz_, P(n_)))[:3]   # 0.43.0
     r["SC_DriveShaft"] = axis_icon(); r["SC_Differential"] = differential(P("SC_Differential")); r["SC_ShaftReverser"] = reverser(P("SC_ShaftReverser"))
     r["SC_ShaftTransmitter"] = transmitter()   # 0.16.0
     r["SC_SingleCellBattery"] = cell(P("SC_SingleCellBattery")); r["SC_MiniElectricThruster"] = mini_thruster(); r["SC_LongRangeTransmitter"] = radio_()   # 0.18.0
@@ -2672,6 +3102,7 @@ def models(ports_per_block):
     r["SC_WheelRail"] = rail_wheel()   # 0.38.21
     r["SC_Wrench"] = wrench()   # 0.39.0
     r["SC_WrenchRack"] = wrench_rack()   # 0.39.1
+    for n_ in TOOL_RACKS: r[n_] = tool_rack(n_)   # 0.43.0
     for name, s, w in SEALS: r[name] = rubber_seal(s, w)   # 0.31.28
     for name, b, ramp, _ in RUBBER: r[name] = rubber_tile(b, ramp)   # 0.37.0
     r["SC_CircuitChip"] = drop(("KnobYaw", "KnobPitch", "KnobRoll", "KnobX", "KnobY", "KnobZ", "KnobScale"), lambda: circuit_chip(P("SC_CircuitChip")))   # 0.38.0; 0.40.0: the miniature's 7 knobs left

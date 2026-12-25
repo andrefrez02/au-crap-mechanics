@@ -81,7 +81,7 @@ namespace CrapMechanics
         }
         /// <summary>Delivery 2: `taken` = the phone is in the player's hotbar (Hotbar.cs); the dock's phone is hidden by writing CRPLayerID = 31 on
         /// the toggle entity (renderer, toggle and click box are one entity: the click box stays, so the empty dock can still be aimed at).</summary>
-        internal sealed class Dock { public Entity block, toggle, hiddenOn; public float tFind = 9f; public int hintState = -1; public bool taken, inFlight, rack; public int savedLayer; }
+        internal sealed class Dock { public Entity block, toggle, hiddenOn; public float tFind = 9f; public int hintState = -1; public bool taken, inFlight, rack; public int savedLayer, tool; public float remoteUntil, tNet; public string guid; }   // tool: 0 phone, 1 Wrench, 2 pool cue, 3 putter, 4 ball triangle (0.43.0)
 
         static readonly Dictionary<long, Comp> comps = new Dictionary<long, Comp>();
         static readonly Dictionary<long, Dock> docks = new Dictionary<long, Dock>();
@@ -89,11 +89,17 @@ namespace CrapMechanics
         /// <summary>This machine runs the computers (solo or host). Written on the main thread every frame, read in the tick.</summary>
         public static bool Host;
         static ulong dockHash, compHash, compHashM, rackHash;
+        internal static readonly string[] ToolRacks = { "SC_CueRack", "SC_PutterRack", "SC_TriangleRack" }; static readonly ulong[] toolHash = new ulong[3];   // 0.43.0 (GameTools.cs)
+        /// <summary>The dock's tool for a prefab hash: 0 phone, 1 Wrench, 2..4 the game tools; -1 = not a dock.</summary>
+        static int ToolOfHash(ulong h) { if (h == 0) return -1; if (h == dockHash) return 0; if (h == rackHash) return 1; for (int i = 0; i < 3; i++) if (h == toolHash[i]) return 2 + i; return -1; }
+        public static string ToolName(int tool) => tool == 2 ? Text("SC_Tool_Cue", "Pool Cue") : tool == 3 ? Text("SC_Tool_Putter", "Putter") : tool == 4 ? Text("SC_Tool_Triangle", "Ball Triangle") : tool == 1 ? "Wrench" : "Phone";
+        public static int DockTool(Entity block) { var d = DockOf(block); return d == null ? 0 : d.tool; }
 
         public static bool Has(long k) => comps.ContainsKey(k) || docks.ContainsKey(k);
-        public static void Track(Entity e, bool dock, bool garage = false, bool rack = false)
+        public static void Track(Entity e, bool dock, bool garage = false, bool rack = false, int tool = -1)
         {
-            if (dock) { docks[Ecs.K(e)] = new Dock { block = e, rack = rack }; if (!garage) ModLog.Info((rack ? "SC_WrenchRack" : "SC_PhoneDock") + " found: block " + e.Index + ":" + e.Version); }
+            if (tool < 0) tool = rack ? 1 : 0;
+            if (dock) { docks[Ecs.K(e)] = new Dock { block = e, rack = rack, tool = tool }; if (!garage) ModLog.Info((tool >= 2 ? ToolRacks[tool - 2] : rack ? "SC_WrenchRack" : "SC_PhoneDock") + " found: block " + e.Index + ":" + e.Version); }
             else { comps[Ecs.K(e)] = new Comp { block = e }; if (!garage) ModLog.Info("SC_RemoteComputer found: block " + e.Index + ":" + e.Version); }
         }
         public static void Forget() { comps.Clear(); docks.Clear(); rxSaved.Clear(); prefixValid = false; inTx.Clear(); anyInputCh = false; lastTickSeen = -1; }
@@ -112,7 +118,7 @@ namespace CrapMechanics
                 // 0.31.35: the game's "resolve this port's direction again" tag (Signal.cs uses the same one)
                 try { tiTag = TypeManager.GetTypeIndex(Il2CppType.Of<SpaceshipElectricPortUpdateRuntimeEndEntity>()); tagOk = tiTag.Value != 0; } catch (Exception) { tagOk = false; }
                 if (!tagOk) ModLog.Warn("remote computer: the game's port tag (SpaceshipElectricPortUpdateRuntimeEndEntity) was not found — a Wireless Transmitter cabled to a row gets its direction written by the mod instead of resolved by the game");
-                dockHash = Ecs.HashPrefab("SC_PhoneDock"); rackHash = Ecs.HashPrefab("SC_WrenchRack"); compHash = Ecs.HashPrefab("SC_RemoteComputer"); compHashM = Ecs.HashPrefab("SC_RemoteComputer M");
+                dockHash = Ecs.HashPrefab("SC_PhoneDock"); rackHash = Ecs.HashPrefab("SC_WrenchRack"); for (int ti_ = 0; ti_ < 3; ti_++) toolHash[ti_] = Ecs.HashPrefab(ToolRacks[ti_]); compHash = Ecs.HashPrefab("SC_RemoteComputer"); compHashM = Ecs.HashPrefab("SC_RemoteComputer M");
                 if (compHashM == compHash) compHashM = 0;
                 Knobs.Ready(); Led.Ready();
                 ok = true; return true;
@@ -165,7 +171,10 @@ namespace CrapMechanics
                 {
                     if (Prepare() && JointSystem.HashesOk)
                         foreach (var (e, h) in Garage.Set(em).mod)
-                            if ((h == compHash || h == compHashM || h == dockHash || h == rackHash) && h != 0 && !Has(Ecs.K(e)) && Ecs.Alive(em, e)) Track(e, h == dockHash || h == rackHash, true, h == rackHash);   // 0.31.36: + the mirrored computer
+                        {
+                            int tl = ToolOfHash(h);
+                            if ((h == compHash || h == compHashM || tl >= 0) && h != 0 && !Has(Ecs.K(e)) && Ecs.Alive(em, e)) Track(e, tl >= 0, true, tl >= 1, tl);
+                        }   // 0.31.36: + the mirrored computer
                 }
                 catch (Exception ex) { if (previewWarn++ < 3) ModLog.Warn("remote computer: garage scan: " + ex.Message); }
             }
@@ -821,12 +830,17 @@ namespace CrapMechanics
             }
             if (!Ecs.Alive(em, d.toggle)) return;
             // delivery 2: a taken phone stays hidden (the toggle may have been found again as another entity: hide that one too)
-            if (d.taken) Hide(em, d);
-            int want = !d.inFlight || !Host ? 0 : d.taken ? 2 : 1;   // (review: a client cannot take the phone: it keeps the delivery 1 hint)
+            // 0.43.0 (Andre: "taken by one player they stay on their stand for the others — they have to go for everyone"): an item another
+            // player carries is hidden here too (NetDockIn); who carries it says so again every 3 s, and it shows again 8 s after the last word
+            bool away = UnityEngine.Time.unscaledTime < d.remoteUntil;
+            if (d.taken || away) Hide(em, d); else if (!Ecs.IsNull(d.hiddenOn)) Show(em, d);
+            if (d.taken && d.inFlight) { d.tNet += dt; if (d.tNet >= 3f) { d.tNet = 0f; NetDockOut(em, d, true); } }
+            int want = !d.inFlight || (!Host && d.tool < 2) ? 0 : d.taken || away ? 2 : 1;   // (review: a client cannot take the phone: it keeps the delivery 1 hint; 0.43.0: it takes the game tools)
             if (want != d.hintState)
             {
                 d.hintState = want;
-                if (d.rack) Knobs.Hint(em, d.toggle, want == 0 ? Text("SC_WrenchRack_Hint", "Wrench rack: take the Wrench in flight (E)")
+                if (d.tool >= 2) Knobs.Hint(em, d.toggle, (want == 0 ? Text("SC_ToolRack_Hint", "{0}: take it in flight (E)") : want == 1 ? Text("SC_ToolRack_HintTake", "{0}: tap E to take") : Text("SC_ToolRack_HintEmpty", "{0}: tap E to put it back")).Replace("{0}", ToolName(d.tool)));
+                else if (d.rack) Knobs.Hint(em, d.toggle, want == 0 ? Text("SC_WrenchRack_Hint", "Wrench rack: take the Wrench in flight (E)")
                                         : want == 1 ? Text("SC_WrenchRack_HintTake", "Wrench: tap E to take")
                                         : Text("SC_WrenchRack_HintEmpty", "Wrench rack: tap E to put the Wrench back"));
                 else Knobs.Hint(em, d.toggle, want == 0 ? Text("SC_PhoneDock_Hint", "Phone: tap E to open")
@@ -854,7 +868,28 @@ namespace CrapMechanics
         }
         static Dock DockOf(Entity block) => docks.TryGetValue(Ecs.K(block), out var d) ? d : null;
         /// <summary>Delivery 2: does this dock show its phone? (false = taken, or not a tracked dock)</summary>
-        public static bool DockHasPhone(Entity block) { var d = DockOf(block); return d != null && !d.taken; }
+        public static bool DockHasPhone(Entity block) { var d = DockOf(block); return d != null && !d.taken && !(UnityEngine.Time.unscaledTime < d.remoteUntil); }
+        static void NetDockOut(EntityManager em, Dock d, bool taken)
+        {
+            try { if (!ModNet.HasPeers) return; if (d.guid == null || d.guid.Length != 32) d.guid = Ecs.Guid(em, d.block); ModNet.SendDock(d.guid, taken); } catch (Exception) { }
+        }
+        /// <summary>0.43.0: another player took (or put back) this dock's item.</summary>
+        internal static void NetDockIn(EntityManager em, string guid, bool taken)
+        {
+            foreach (var d in docks.Values)
+            {
+                if (!d.inFlight || !Ecs.Alive(em, d.block)) continue;
+                if (d.guid == null || d.guid.Length != 32) { try { d.guid = Ecs.Guid(em, d.block); } catch (Exception) { continue; } }
+                if (d.guid != guid) continue;
+                bool was = UnityEngine.Time.unscaledTime < d.remoteUntil;
+                d.remoteUntil = taken ? UnityEngine.Time.unscaledTime + 8f : 0f; d.hintState = -1;
+                if (was != taken && !dockNetSaid) { dockNetSaid = true; ModLog.Info("multiplayer: another player " + (taken ? "took" : "put back") + " the item of dock " + d.block.Index + " — " + (taken ? "hidden" : "shown") + " here too"); }
+                return;
+            }
+        }
+        static bool dockNetSaid;
+        /// <summary>0.43.0: another player carries this dock's item right now.</summary>
+        public static bool DockAway(Entity block) { var d = DockOf(block); return d != null && UnityEngine.Time.unscaledTime < d.remoteUntil; }
         public static bool DockTracked(Entity block) => DockOf(block) != null;
         /// <summary>0.39.0: a Wrench Rack (the dock of the Wrench) rather than a Phone Dock.</summary>
         public static bool IsRack(Entity block) { var d = DockOf(block); return d != null && d.rack; }
@@ -862,7 +897,7 @@ namespace CrapMechanics
         public static bool TakeFromDock(EntityManager em, Entity block)
         {
             var d = DockOf(block); if (d == null || d.taken) return false;
-            d.taken = true; d.hintState = -1;
+            d.taken = true; d.hintState = -1; d.tNet = 0f; NetDockOut(em, d, true);
             if (Ecs.Alive(em, d.toggle)) Hide(em, d);
             return true;
         }
@@ -870,7 +905,8 @@ namespace CrapMechanics
         public static void ReturnToDock(EntityManager em, Entity block)
         {
             var d = DockOf(block); if (d == null) return;
-            d.taken = false; d.hintState = -1;
+            if (d.taken || UnityEngine.Time.unscaledTime < d.remoteUntil) NetDockOut(em, d, false);   // (an item was put on it: it shows for everyone)
+            d.taken = false; d.hintState = -1; d.remoteUntil = 0f;
             try { Show(em, d); } catch (Exception) { }
         }
         /// <summary>Delivery 2: the dock's phone entity (renderer + toggle + click box), the source of the phone drawn in the hand.</summary>
@@ -905,7 +941,7 @@ namespace CrapMechanics
             foreach (var d in docks.Values) if (d.toggle.Index == target.Index && d.toggle.Version == target.Version && Ecs.Alive(em, d.block)) { dock = d.block; return true; }
             var b = BeaconIcon.BlockOfActionable(em, target);
             if (Ecs.IsNull(b) || !Ecs.Alive(em, b) || dockHash == 0) return false;
-            ulong hb = Ecs.Prefab(em, b); if (hb != dockHash && (rackHash == 0 || hb != rackHash)) return false;
+            ulong hb = Ecs.Prefab(em, b); if (ToolOfHash(hb) < 0) return false;
             dock = b; return true;
         }
 

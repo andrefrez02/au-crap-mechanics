@@ -553,11 +553,79 @@ namespace CrapMechanics
         public static bool StoredValue(EntityManager em, Entity block, string suffix, out float v)
         {
             v = 0f;
-            if (!Multi.Authoritative(em)) return false;
+            if (!Multi.Authoritative(em))
+            {
+                // 0.43.0u: on a client, what the host told about its blocks (TellStep) — nothing of this machine's own file
+                if (remote.Count == 0) return false;
+                string rg; try { rg = Ecs.Guid(em, block); } catch (Exception) { rg = ""; }
+                return !string.IsNullOrEmpty(rg) && remote.TryGetValue(rg + "|" + suffix, out v);
+            }
             LoadFile();
             string guid; try { guid = Ecs.Guid(em, block); } catch (Exception) { guid = ""; }
             if (string.IsNullOrEmpty(guid)) return false;
             return saved.TryGetValue(guid + "|" + suffix, out v);
+        }
+        // ---------------------------------------------------------------- 0.43.0u (Andre, second test with another player: "I think the other
+        // player has different settings ... maybe the ship share has to run for the other player when he joins"). The values the Wrench keeps
+        // live in the HOST's knobs.txt; a client had none of them, so its Wrench (read only there) showed the defaults and its balls had the
+        // default look. The host now tells every client the stored values of the blocks that are in the world: all of them when a player's
+        // first hello arrives, then whatever changes (every 2 s). A client keeps them in memory only (its own file is not touched) and
+        // StoredValue answers from them.
+        static readonly System.Collections.Generic.Dictionary<string, float> remote = new System.Collections.Generic.Dictionary<string, float>(StringComparer.Ordinal);
+        static int remoteSaid = -1;
+        public static void RemoteSet(string key, float v) { remote[key] = v; }
+        public static void RemoteClear() { if (remote.Count > 0) ModLog.Info("multiplayer: the host's block settings kept here (" + remote.Count + ") are dropped (left the network)"); remote.Clear(); remoteSaid = -1; }
+        public static void RemoteSaid(int got)
+        {
+            if (got <= 0) return;
+            if (remoteSaid < 0 || JointSystem.DetailedLog) ModLog.Info("multiplayer: " + got + " stored setting(s) of the host's blocks received (" + remote.Count + " kept) — the Wrench shows the host's values here (read only) and the mod's blocks look like the host's");
+            remoteSaid = remote.Count;
+        }
+        static readonly System.Collections.Generic.Dictionary<string, float> told = new System.Collections.Generic.Dictionary<string, float>(StringComparer.Ordinal);
+        static readonly System.Collections.Generic.HashSet<string> tellSkip = new System.Collections.Generic.HashSet<string>(StringComparer.Ordinal);
+        static System.Collections.Generic.HashSet<string> tellWorld; static EntityQuery qTellGuid; static IntPtr qTellWorld; static int tellCount = -1, tellEpoch = -1; static float tTell = 9f, tTellFull = 99f; static bool tellSaid;
+        /// <summary>Host, once a frame while there are other players: tells them the stored values of the blocks in the world.</summary>
+        public static void TellStep(EntityManager em, float dt)
+        {
+            if (!Multi.Authoritative(em) || !ModNet.HasPeers) { if (told.Count > 0) { told.Clear(); tellSkip.Clear(); } tellEpoch = -1; tTell = 9f; return; }
+            tTell += dt; tTellFull += dt; if (tTell < 2f) return; tTell = 0f;
+            LoadFile();
+            if (ModNet.PeerEpoch != tellEpoch) { tellEpoch = ModNet.PeerEpoch; told.Clear(); }   // someone new: everything again
+            var w = World.DefaultGameObjectInjectionWorld; if (w == null || !w.IsCreated) return;
+            if (qTellWorld != w.Pointer)
+            {
+                var ti = TypeManager.GetTypeIndex(Il2CppInterop.Runtime.Il2CppType.Of<SCGuid>());
+                var a = new Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<ComponentType>(1); a[0] = ComponentType.ReadOnly(ti);
+                qTellGuid = em.CreateEntityQuery(a); qTellWorld = w.Pointer; tellCount = -1;
+            }
+            int n = qTellGuid.CalculateEntityCountWithoutFiltering();
+            if (tellWorld == null || n != tellCount || tTellFull >= 20f)
+            {
+                tellCount = n; tTellFull = 0f; tellSkip.Clear();
+                tellWorld = new System.Collections.Generic.HashSet<string>(StringComparer.Ordinal);
+                foreach (var e in Ecs.QueryList(qTellGuid)) { var g = Ecs.Guid(em, e); if (g.Length == 32) tellWorld.Add(g); }
+            }
+            System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<string, float>> batch = null;
+            foreach (var kv in saved)
+            {
+                if (kv.Key.Length < 34 || kv.Key[32] != '|') continue;                // (a knob's own value: the game syncs those)
+                if (told.TryGetValue(kv.Key, out var o) && o == kv.Value) continue;
+                if (tellSkip.Contains(kv.Key)) continue;
+                if (!tellWorld.Contains(kv.Key.Substring(0, 32))) { tellSkip.Add(kv.Key); continue; }
+                (batch ??= new System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<string, float>>()).Add(kv);
+            }
+            if (batch == null) return;
+            foreach (var kv in batch) told[kv.Key] = kv.Value;
+            ModNet.SendSettings(batch);
+            if (!tellSaid || batch.Count > 50 || JointSystem.DetailedLog) { tellSaid = true; ModLog.Info("multiplayer: " + batch.Count + " stored setting(s) of the blocks in the world told to the other player(s) (their Wrench shows them, read only)"); }
+        }
+        /// <summary>0.43.0 (BlockFriction): every block that has a stored value under this suffix, SCGuid -> value; the ones within eps of
+        /// skip are left out (a block put back to the default).</summary>
+        public static void Suffixed(string suffix, System.Collections.Generic.Dictionary<string, float> into, float skip, float eps)
+        {
+            LoadFile(); into.Clear(); string end = "|" + suffix;
+            foreach (var kv in saved)
+                if (kv.Key.Length == 33 + suffix.Length && kv.Key.EndsWith(end, StringComparison.Ordinal) && !float.IsNaN(kv.Value) && Math.Abs(kv.Value - skip) > eps) into[kv.Key.Substring(0, 32)] = kv.Value;
         }
         /// <summary>Remote control, delivery 2: stores a value under "{SCGuid}|{suffix}" (written to knobs.txt by Store within 2 s). Host / solo only.</summary>
         public static bool StoreValue(EntityManager em, Entity block, string suffix, float v)

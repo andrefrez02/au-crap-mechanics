@@ -634,6 +634,30 @@ def blocks():
     wsw_mini = ("switch", (20, 0, 0), (-20, 0, 0), ((0, 0, -0.006), (0, 0, 0), (0.03, 0.03, 0.018), 0))   # the switch is half the size here
     r["SC_MiniStabilizer"] = prefab("SC_MiniStabilizer", msb, 90, [(0, v) for _, v in faces_(msb)], mv.MINI_STAB_PORTS,
                                     levers={"SwitchHold": wsw_mini}, names={"SwitchHold": "Actionable Switch Hold"})
+    # 0.43.0: Gravity Generator (GravityGen.cs): area and gravity inputs, field output, power on +Z; the Balls: a sphere collider and one small
+    # glue square under them (a 0.25 m square in the middle of the bottom face, the kind the bearings' top face has), which the plugin releases
+    # at the launch. Andre: "pressing H crashed my game" — the first balls had no glue at all, and the game's H display (GaragebotSystem) walks
+    # the glue points of every block without checking that it has any.
+    ggb = mv.GRAV_BOUNDS
+    r["SC_GravityGenerator"] = prefab("SC_GravityGenerator", ggb, 250, [(0, v) for _, v in faces_(ggb)], mv.GRAV_PORTS)
+    for bn_, bd_ in mv.BALLS.items():
+        bc_ = mv.BALL_CELL.get(bd_, bd_); bg_ = min(0.125, bc_ / 2)   # the block's cell (the 6 cm ball sits in the middle of a 0.125 m one) and its glue square
+        r[bn_] = prefab(bn_, (bc_, bc_, bc_), {0.25: 2, 0.5: 10, 1.0: 40, 0.125: 0.3}[bd_],
+                        [(3, [(bg_, -bc_ / 2, -bg_), (-bg_, -bc_ / 2, -bg_), (-bg_, -bc_ / 2, bg_), (bg_, -bc_ / 2, bg_)])], [], sphere_collider=((0, 0, 0), bd_ / 2), categories=1024)
+    # 0.43.0: the rings with a sensor (Rings.cs): the ring on its bracket glues by the bracket's back only; the tile glues by its four sides
+    # and its bottom. Colliders = the model's own prisms (gen_meshes.HULL_BLOCKS + models_v2.HULL_OVERRIDE), so a ball goes through the opening.
+    for rn_, (rs_, rt_) in mv.RING_BLOCKS.items():
+        rb_ = mv.ring_bounds(rs_, rt_); rk_ = mv.RING[rs_][8 if rt_ else 7]
+        if rt_: ra_ = [(0, v) for n2_, v in faces_(rb_) if n2_ != "+Y"]
+        else:
+            bw_ = mv.RING[rs_][5] / 2; hz_ = rb_[2] / 2
+            ra_ = [(0, [(-bw_, -0.0625, -hz_), (bw_, -0.0625, -hz_), (bw_, 0.0625, -hz_), (-bw_, 0.0625, -hz_)])]
+        r[rn_] = prefab(rn_, rb_, rk_, ra_, mv.ring_ports(rs_, rt_), categories=1024)
+    # 0.43.0: the Entertainment tab of the inventory (bit 10 = 1024: InventoryTab.cs) holds the balls and the chess boards (Chess.cs): a board
+    # glues by its bottom and its sides (not by the top, where the pieces stand); RESET input, TURN and STATE outputs on +Z
+    for cn_, (cs_, ct_, ck_) in mv.CHESS.items():
+        cb_ = (cs_, ct_, cs_)
+        r[cn_] = prefab(cn_, cb_, ck_, [(0, v) for n2_, v in faces_(cb_) if n2_ != "+Y"], mv.chess_ports(cn_), categories=1024)
     # wheels: cylinder with its axis in Y (the same axis as the bearing below). The grid steps by 0.5 and the axis has to fall at the
     # center of a quarter (like the bearing), so the box takes an ODD number of quarters: a 1 m wheel takes 1.5.
     # Mesh (visual and convex collider) and friction are set by the plugin (Wheels.cs). Glues only by a 0.5 x 0.5 square at the
@@ -731,6 +755,12 @@ def blocks():
     r["SC_WrenchRack"] = prefab("SC_WrenchRack", (0.25, 0.125, 0.75), 2.0, [(0, [(0.125, -0.0625, -0.375), (-0.125, -0.0625, -0.375), (-0.125, -0.0625, 0.375), (0.125, -0.0625, 0.375)])], [],
                                levers={"wrench": ("switch", (0, 0, 0), (0, 0, 0), ((0, 0.004, 0.0175), (0, 0, 0), (0.21, 0.05, 0.62), 0))}, names={"wrench": "Actionable Toggle Wrench"},
                                box_collider=[((0, -0.0565, 0), (0.23, 0.012, 0.72))], default_color=3, categories=514)
+    # 0.43.0: the racks of the game tools (pool cue, putter, ball triangle): the Wrench Rack's way, in the Entertainment tab
+    for tn_, (tk_, tb_, tkg_) in mv.TOOL_RACKS.items():
+        hx_, hz_ = tb_[0] / 2, tb_[2] / 2
+        r[tn_] = prefab(tn_, tb_, tkg_, [(0, [(hx_, -0.0625, -hz_), (-hx_, -0.0625, -hz_), (-hx_, -0.0625, hz_), (hx_, -0.0625, hz_)])], [],
+                        levers={tk_: ("switch", (0, 0, 0), (0, 0, 0), mv.TOOL_CLICK[tk_])}, names={tk_: "Actionable Toggle " + tk_.capitalize()},
+                        box_collider=[((0, -0.0565, 0), (tb_[0] - 0.02, 0.012, tb_[2] - 0.03))], default_color=3, categories=1024)
     return r
 
 
@@ -1356,6 +1386,13 @@ if __name__ == "__main__":
     from scipy.spatial import ConvexHull
     from geo import Mesh
     mods = gen_meshes.models(ICON_PORTS)
+    # 0.43.0: the three balls' icons are the same drawing; shown at different sizes
+    from PIL import Image
+    for bn_, k_ in (("SC_BallTiny", 0.5), ("SC_BallSmall", 0.45), ("SC_BallMedium", 0.7)):
+        f_ = os.path.join(os.path.dirname(os.path.abspath(folder.rstrip("/\\"))), "Icons", bn_ + ".png")
+        if os.path.exists(f_):
+            im_ = Image.open(f_).convert("RGBA"); w_ = Image.new("RGBA", im_.size, (0, 0, 0, 0)); q_ = im_.resize((int(im_.width * k_), int(im_.height * k_)), Image.LANCZOS)
+            w_.paste(q_, ((im_.width - q_.width) // 2, (im_.height - q_.height) // 2)); w_.save(f_)
     cont = os.path.dirname(os.path.abspath(folder.rstrip("/\\")))
     for name in BOUNDS_BLOCKS:
         if name not in all_ or name not in mods: print("bounds: missing", name); continue
@@ -1390,7 +1427,7 @@ if __name__ == "__main__":
         meta = os.path.join(folder, name + ".prefab.meta")
         if not os.path.exists(meta):
             # 0.32.0: the new blocks get a GUID from the name too (deterministic); the older ones already have their .meta
-            g = hashlib.md5(("crapmechanics|prefab|" + name).encode()).hexdigest() if name.endswith(" M") or name in ("SC_RemoteComputer", "SC_PhoneDock", "SC_BearingRing", "SC_PilotSeat", "SC_Gyroscope", "SC_ReactionWheel", "SC_Suspension", "SC_Stabilizer", "SC_BearingArm", "SC_BearingArmRing", "SC_BearingArm3Ring", "SC_MiniStabilizer", "SC_BearingArm3", "SC_WheelRail", "SC_Wrench", "SC_WrenchRack") or name.startswith(("SC_RubberTile", "SC_RubberRamp", "SC_RubberBlock", "SC_CircuitChip", "SC_ChipPin")) else uuid.uuid4().hex
+            g = hashlib.md5(("crapmechanics|prefab|" + name).encode()).hexdigest() if name.endswith(" M") or name in ("SC_RemoteComputer", "SC_PhoneDock", "SC_BearingRing", "SC_PilotSeat", "SC_Gyroscope", "SC_ReactionWheel", "SC_Suspension", "SC_Stabilizer", "SC_BearingArm", "SC_BearingArmRing", "SC_BearingArm3Ring", "SC_MiniStabilizer", "SC_GravityGenerator", "SC_BallSmall", "SC_BallMedium", "SC_BallLarge", "SC_BearingArm3", "SC_WheelRail", "SC_Wrench", "SC_WrenchRack") or name.startswith(("SC_RubberTile", "SC_RubberRamp", "SC_RubberBlock", "SC_CircuitChip", "SC_ChipPin")) else uuid.uuid4().hex
             with open(meta, "w", newline="\n") as f:
                 f.write("fileFormatVersion: 2\nguid: %s\nPrefabImporter:\n  externalObjects: {}\n  userData: \n  assetBundleName: \n  assetBundleVariant: \n" % g)
         print(name, len(txt), "bytes")

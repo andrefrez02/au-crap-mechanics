@@ -52,7 +52,7 @@ namespace CrapMechanics
         public static bool GameLook = true;
         /// <summary>[Remote Computer] hand_low: screen height of the resting phone's centre (-1 = the bottom edge, 0 = the middle).</summary>
         public static float HandLow = -0.88f;
-        internal enum Kind { Phone, Wrench }
+        internal enum Kind { Phone, Wrench, Cue, Putter, Triangle }   // (the dock's tool number: RemoteComputer.DockTool)
         internal sealed class Item { public Kind kind; public Entity dock; public string guid; public int takenTick = -1; public float tRebind; }
         static readonly Item[] slots = new Item[Slots];
         static int selected = -1;
@@ -94,6 +94,8 @@ namespace CrapMechanics
         /// <summary>The local player sits on a seat: DynamicObjectAttachedTo._attachedTo (+0) of the MyPlayerController entity (what the game's
         /// SeatUpdateSystem reads; TurretSeat.CurrentSeat does the same).</summary>
         public static bool SeatedNow(EntityManager em) { try { return Prepare(em) && Seated(em); } catch (Exception) { return false; } }
+        /// <summary>0.43.0: the player holds something of the game's (a package, a lever being dragged).</summary>
+        public static bool HoldingNow(EntityManager em) { try { return Prepare(em) && !Ecs.IsNull(Assigned(em)); } catch (Exception) { return false; } }
         static unsafe bool Seated(EntityManager em)
         {
             if (JointSystem.SeatedTurret != null) return true;
@@ -149,7 +151,7 @@ namespace CrapMechanics
         public static bool SelectedIsWrench => wasFlight && !blocked && selected >= 0 && selected < Slots && slots[selected] != null && slots[selected].kind == Kind.Wrench;
         static EPC_SpaceshipComponent wrenchEpc;
         /// <summary>A long E on a dock may take its phone now (flight, host, standing, a free slot).</summary>
-        public static bool CanTake => wasFlight && host && !blocked && FreeSlot() >= 0;
+        public static bool CanTake => wasFlight && !blocked && FreeSlot() >= 0;   // (0.43.0: a client too, the game tools only: TakeFrom)
         static bool Same(Entity a, Entity b) => a.Index == b.Index && a.Version == b.Version;
         /// <summary>This item is the phone of `dock`: the same entity, or the same block (SCGuid) whose old entity is gone (rebuilt by a rewind).</summary>
         static bool Owns(EntityManager em, Item it, Entity dock, string guid)
@@ -182,8 +184,16 @@ namespace CrapMechanics
             host = Multi.Authoritative(em);
             if (!host)
             {
-                // multiplayer is not tested: on a client the hotbar and the hand stay off (nothing of the host changes)
-                if (Count > 0) ReturnAll(em, "this machine is a client"); selected = -1; DestroyHand(em, "this machine is a client"); Idle(); return;
+                // 0.43.0 (Andre: "make it work in multiplayer"): a client carries the game tools (pool cue, putter, ball triangle — what they
+                // do is sent to the host: GameNet.cs). The phone and the Wrench stay the host's: they change things only the host keeps.
+                for (int i = 0; i < Slots; i++)
+                {
+                    var it = slots[i]; if (it == null || (int)it.kind >= 2) continue;
+                    try { if (Ecs.Alive(em, it.dock)) RemoteComputer.ReturnToDock(em, it.dock); } catch (Exception) { }
+                    slots[i] = null; if (selected == i) selected = -1;
+                }
+                if (!Ecs.IsNull(hand)) DestroyHand(em, "this machine is a client");
+                if (Phone.HandMode) Phone.CloseHand(em, "this machine is a client");
             }
             CheckItems(em);
             bool seated = Seated(em), dead = Phone.Dead(em), menu = (Overlay(em) & MenuMask) != 0;
@@ -259,7 +269,8 @@ namespace CrapMechanics
         public static bool TakeFrom(EntityManager em, Entity dock)
         {
             int free = FreeSlot();
-            if (!CanTake || free < 0) { Sound(2); if (!fullNoted) { fullNoted = true; ModLog.Info("hotbar: the phone cannot be taken now (" + (!host ? "client" : free < 0 ? "the hotbar is full" : "seated / menu open") + ")"); } return false; }
+            bool clientNo = !host && RemoteComputer.DockTool(dock) < 2;   // a client takes the game tools only
+            if (!CanTake || free < 0 || clientNo) { Sound(2); if (!fullNoted) { fullNoted = true; ModLog.Info("hotbar: the phone cannot be taken now (" + (!host ? "client" : free < 0 ? "the hotbar is full" : "seated / menu open") + ")"); } return false; }
             string guid = ""; try { guid = Ecs.Guid(em, dock); } catch (Exception) { }
             // review: one phone per dock, never two — a slot that already carries this dock's phone (same entity, or same block rebuilt as a new
             // entity by a rewind and not re-bound yet: CheckItems re-binds after 1 s) refuses the take and the dock is hidden again
@@ -271,7 +282,7 @@ namespace CrapMechanics
                 return false;
             }
             if (!RemoteComputer.TakeFromDock(em, dock)) return false;
-            var kind = RemoteComputer.IsRack(dock) ? Kind.Wrench : Kind.Phone;   // 0.39.0: the Wrench Rack gives the Wrench
+            var kind = (Kind)RemoteComputer.DockTool(dock);   // 0.39.0: the Wrench Rack gives the Wrench; 0.43.0: the game tools' racks theirs
             slots[free] = new Item { kind = kind, dock = dock, guid = guid, takenTick = JointSystem.CurrentTick };
             bool inHand = selected < 0 || slots[selected] == null;
             if (inHand) selected = free;
@@ -289,7 +300,7 @@ namespace CrapMechanics
             // review: the exact dock entity first; the SCGuid only for an item whose dock entity is gone (a block pasted twice may share a guid:
             // matching it on a live other dock would return the wrong phone and leave that dock empty with nothing carried)
             int pick = -1;
-            var want = RemoteComputer.IsRack(dock) ? Kind.Wrench : Kind.Phone;
+            var want = (Kind)RemoteComputer.DockTool(dock);
             for (int i = 0; i < Slots && pick < 0; i++) { var it = slots[i]; if (it != null && it.kind == want && Same(it.dock, dock)) pick = i; }
             for (int i = 0; i < Slots && pick < 0; i++) { var it = slots[i]; if (it != null && it.kind == want && Owns(em, it, dock, guid)) pick = i; }
             if (pick >= 0)
@@ -299,12 +310,13 @@ namespace CrapMechanics
                 ModLog.Info("hotbar: phone PUT BACK on dock " + dock.Index + " (from slot " + ((pick + 1) % 10) + ")");
                 return;
             }
-            if (want == Kind.Wrench)
+            if (want != Kind.Phone)
             {
                 // 0.39.0: any Wrench carried goes on any empty rack (its own rack stays empty until the flight ends)
-                for (int i = 0; i < Slots && pick < 0; i++) if (slots[i] != null && slots[i].kind == Kind.Wrench) pick = i;
-                if (pick >= 0) { RemoteComputer.ReturnToDock(em, dock); slots[pick] = null; showUntil = Time.unscaledTime + 2.5f; Sound(0); ModLog.Info("hotbar: Wrench PUT BACK on rack " + dock.Index + " (from slot " + ((pick + 1) % 10) + ")"); return; }
+                for (int i = 0; i < Slots && pick < 0; i++) if (slots[i] != null && slots[i].kind == want) pick = i;
+                if (pick >= 0) { RemoteComputer.ReturnToDock(em, dock); slots[pick] = null; showUntil = Time.unscaledTime + 2.5f; Sound(0); ModLog.Info("hotbar: " + want + " PUT BACK on rack " + dock.Index + " (from slot " + ((pick + 1) % 10) + ")"); return; }
             }
+            if (RemoteComputer.DockAway(dock)) { Sound(2); return; }   // 0.43.0: another player carries this dock's item
             RemoteComputer.ReturnToDock(em, dock);
             ModLog.Warn("hotbar: dock " + dock.Index + " was empty but its phone was not in the hotbar — the dock shows it again");
         }
@@ -369,7 +381,7 @@ namespace CrapMechanics
         /// <summary>Plugin load: the Phone Dock's registered component (its inventory icon is the phone's icon in the bar).</summary>
         public static void Connect(IReadOnlyList<EPC_SpaceshipComponent> regs)
         {
-            try { if (regs != null) foreach (var e in regs) { if (e != null && e.name == "SC_PhoneDock") phoneEpc = e; if (e != null && e.name == Wrench.PrefabName) wrenchEpc = e; } } catch (Exception) { }
+            try { if (regs != null) foreach (var e in regs) { if (e != null && e.name == "SC_PhoneDock") phoneEpc = e; if (e != null && e.name == Wrench.PrefabName) wrenchEpc = e; if (e != null) { int ti_ = Array.IndexOf(RemoteComputer.ToolRacks, e.name); if (ti_ >= 0) toolEpc[ti_] = e; } } } catch (Exception) { }
         }
         static GameObject gbRoot; static IntPtr gbSrc; static bool gbFailed, gbOn; static float tGb = 9f, tGbCheck, gbNameAt = -99f, gbNameAlpha = -1f; static int gbState = int.MinValue;
         static readonly RawImage[] gbIcon = new RawImage[Slots]; static readonly Image[] gbSel = new Image[Slots]; static readonly TMP_Text[] gbCount = new TMP_Text[Slots];
@@ -549,7 +561,16 @@ namespace CrapMechanics
             if (!gbOn) return; gbOn = false;
             try { if (gbRoot != null) gbRoot.SetActive(false); } catch (Exception) { }
         }
-        static Texture wrenchTex;
+        static Texture wrenchTex; static readonly EPC_SpaceshipComponent[] toolEpc = new EPC_SpaceshipComponent[3];
+        /// <summary>0.43.0: the icon of a tool in the bar: the Wrench's own, or the inventory icon of the game tool's rack.</summary>
+        static Texture ToolIcon(Kind k)
+        {
+            if (k == Kind.Wrench) return WrenchIcon();
+            int i = (int)k - 2; if (i < 0 || i > 2) return null;
+            try { return toolEpc[i] != null ? toolEpc[i]._iconTexture2D : null; } catch (Exception) { return null; }
+        }
+        /// <summary>0.43.0: the tool in the hand in flight (the dock's tool number: 1 Wrench, 2 pool cue, 3 putter, 4 ball triangle; 0 phone), -1 = none or the hand cannot be used.</summary>
+        public static int SelectedTool => wasFlight && !blocked && !busy && selected >= 0 && selected < Slots && slots[selected] != null ? (int)slots[selected].kind : -1;
         static Texture WrenchIcon()
         {
             if (wrenchTex != null) return wrenchTex;
@@ -750,7 +771,7 @@ namespace CrapMechanics
                 gbState = state; var tex = PhoneIcon();
                 for (int i = 0; i < Slots; i++)
                 {
-                    Texture tx = slots[i] != null && slots[i].kind == Kind.Wrench ? WrenchIcon() : tex;   // 0.39.0
+                    Texture tx = slots[i] != null && slots[i].kind != Kind.Phone ? ToolIcon(slots[i].kind) : tex;   // 0.39.0
                     bool has = slots[i] != null && tx != null;
                     var ic = gbIcon[i];
                     if (ic != null)
@@ -765,7 +786,7 @@ namespace CrapMechanics
                 if (gbName != null)
                 {
                     bool named = selected >= 0 && slots[selected] != null;
-                    if (named) { gbName.text = slots[selected].kind == Kind.Wrench ? BlockSettings.T("SC_Wrench_Name", "Wrench") : RemoteComputer.Text("SC_PhoneDock_ItemName", "Phone"); gbNameAt = Time.unscaledTime; } else gbNameAt = -99f;
+                    if (named) { gbName.text = slots[selected].kind == Kind.Wrench ? BlockSettings.T("SC_Wrench_Name", "Wrench") : slots[selected].kind == Kind.Phone ? RemoteComputer.Text("SC_PhoneDock_ItemName", "Phone") : RemoteComputer.ToolName((int)slots[selected].kind); gbNameAt = Time.unscaledTime; } else gbNameAt = -99f;
                 }
                 lookApplied = -1;   // 0.31.36: a slot got or lost its item: its background follows (with an item / empty)
             }
@@ -1001,7 +1022,7 @@ namespace CrapMechanics
                 if (i == selected) Phone.Panel(new Rect(r.x - 2f, r.y - 2f, r.width + 4f, r.height + 4f), "hbsel", new Color32(225, 230, 240, 235), 7);
                 Phone.Panel(r, "hbslot", new Color32(18, 20, 26, 190), 6);
                 var it = slots[i];
-                if (it != null && it.kind == Kind.Wrench && WrenchIcon() != null) GUI.DrawTexture(new Rect(r.x + s * 0.12f, r.y + s * 0.12f, s * 0.76f, s * 0.76f), WrenchIcon());
+                if (it != null && it.kind != Kind.Phone && ToolIcon(it.kind) != null) GUI.DrawTexture(new Rect(r.x + s * 0.12f, r.y + s * 0.12f, s * 0.76f, s * 0.76f), ToolIcon(it.kind));
                 if (it != null && it.kind == Kind.Phone)
                 {
                     float w = s * 0.32f, h = s * 0.62f; var b = new Rect(r.x + (s - w) * 0.5f, r.y + (s - h) * 0.5f + s * 0.04f, w, h);

@@ -35,7 +35,7 @@ namespace CrapMechanics
         static readonly HashSet<string> ShipSections = new HashSet<string>(StringComparer.Ordinal) {
             "Thrusters", "Physics", "Piston", "Motor", "Small Motor", "Medium Motor", "Large Motor", "Fuel Motor", "Small Fuel Motor", "Medium Fuel Motor",
             "Large Fuel Motor", "Bearing", "Wheel", "Recoupler", "Slip Ring", "Signal", "Cheats",
-            "Reaction Wheel", "Gyroscope", "Suspension", "Stabilizer", "Rubber" };   // 0.33.1: the sections of the blocks added after Ship Share (0.32.x) and 0.33.1's
+            "Reaction Wheel", "Gyroscope", "Suspension", "Stabilizer", "Rubber", "Gravity Generator" };   // 0.33.1: the sections of the blocks added after Ship Share (0.32.x) and 0.33.1's
         static readonly HashSet<string> ShipKeys = new HashSet<string>(StringComparer.Ordinal) {
             "Turret Seat|whole_until_aimed", "Turret Seat|mass_factor_max", "Turret Seat|gain", "Turret Seat|max_speed", "Turret Seat|link_acceleration",
             "Turret Seat|infinite_inertia", "Beacon|power", "Remote Computer|power", "Remote Computer|range_m", "Remote Computer|wireless_send_ticks",

@@ -82,6 +82,21 @@ namespace CrapMechanics
         }
 
         // ------------------------------------------------------------------ aim
+        /// <summary>0.43.0 (BallPlay.cs): the local player and their camera — where it is, where it looks, its up.</summary>
+        internal static unsafe bool View(EntityManager em, out float3 e, out float3 f, out float3 u, out Entity player)
+        {
+            e = default; f = default; u = default; player = Entity.Null;
+            if (!Prepare(em)) return false;
+            var l = Ecs.QueryList(qMine); if (l.Count == 0 || !Ecs.HasC(em, l[0], tiPCD)) return false;
+            player = l[0];
+            var cam = *(Entity*)((byte*)Ecs.RO(em, l[0], tiPCD) + 0xE8);
+            if (!Ecs.Alive(em, cam) || !Ecs.HasC(em, cam, Ecs.tiLTW)) return false;
+            var w = ((LocalToWorld*)Ecs.RO(em, cam, Ecs.tiLTW))->Value;
+            e = new float3 { x = w.c3.x, y = w.c3.y, z = w.c3.z }; f = Ecs.Norm(new float3 { x = w.c2.x, y = w.c2.y, z = w.c2.z }); u = Ecs.Norm(new float3 { x = w.c1.x, y = w.c1.y, z = w.c1.z });
+            return true;
+        }
+        /// <summary>Any overlay of the game or of the mod is open (a menu, the phone, this panel).</summary>
+        internal static bool AnyOverlay(EntityManager em) { try { return open || !Prepare(em) || Overlay(em) != 0u; } catch (Exception) { return true; } }
         static float3 eye, fwd;
         static unsafe bool CamRay(EntityManager em)
         {
@@ -158,7 +173,8 @@ namespace CrapMechanics
 
         // ------------------------------------------------------------------ state
         public static bool IsOpen => open;
-        static bool open, inHand, inputOffByMod, bitByMod, restorePending;
+        internal static bool IsInHand => inHand;
+        static bool open, inHand, inputOffByMod, bitByMod, restorePending, looking;
         static Entity aimed, target; static string targetBase, aimedTitle;
         static List<BlockSettings.Entry> rows = new List<BlockSettings.Entry>();
         static bool advOpen, dbgOpen, setOpen = true; static float scroll, tRefresh; static int hoverRow = -1, dragRow = -1, lastFrame = -1;
@@ -185,6 +201,13 @@ namespace CrapMechanics
             }
             if (open)
             {
+                // 0.43.0 (Andre: "with the Wrench's menu open, right click + drag to move the camera"): while the right button is held the
+                // panel lets go of the game (its overlay bit off, the input back on), so the game locks the cursor and turns the view as
+                // always; the panel stays drawn and takes the mouse back when the button is released. A press that started before the
+                // panel opened (the click that opened it) does not count.
+                if (!looking && RightClick() && typingRow < 0 && dragRow < 0) { looking = true; ClearBit(em); if (inputOffByMod) RestoreInputNow(em); }
+                else if (looking && !RightHeld()) looking = false;
+                if (looking) { if (!Ecs.Alive(em, target)) Close(em, "the block is gone"); return; }
                 Keep(em);
                 if (!Ecs.Alive(em, target)) { Close(em, "the block is gone"); return; }
                 tRefresh += dt; if (tRefresh >= 0.1f) { tRefresh = 0f; BlockSettings.Refresh(em, target, rows); }
@@ -226,14 +249,14 @@ namespace CrapMechanics
             target = b; targetBase = bn; rows = list; BlockSettings.FillDefaults(em, b, rows); longRow.Clear();
             swapOn = SlipSwap.CanSwap(em, b); swapArmedUntil = -1f;
             foreach (var r in rows) if (float.IsNaN(r.def) && r.suffix == null && r.dbg == 0) r.def = r.value;   // no prefab found: "Default" leaves it
-            open = true; scroll = 0f; dragRow = -1; hoverRow = -1; note = null;
+            open = true; scroll = 0f; dragRow = -1; hoverRow = -1; note = null; looking = false;
             restorePending = false; Keep(em); Sound(0);
             int nAdv = 0; foreach (var r in rows) if (r.advanced) nAdv++;
             ModLog.Info("wrench: panel of " + bn + " " + b.Index + " opened (" + (rows.Count - nAdv) + " control(s), " + nAdv + " advanced)" + (Multi.Authoritative(em) ? "" : " — client: read only"));
         }
         static void Close(EntityManager em, string why)
         {
-            if (!open) return; open = false; dragRow = -1;
+            if (!open) return; open = false; dragRow = -1; looking = false;
             if (typingRow >= 0) { typingRow = -1; typed = ""; TextInput.End(); }
             try { ClearBit(em); } catch (Exception) { }
             restorePending = inputOffByMod;
@@ -266,6 +289,7 @@ namespace CrapMechanics
             if (!bitByMod) return; bitByMod = false;
             var w = Ptr(em, qOverlay, tiOverlay, true); if (w != null) *(uint*)w &= ~MyBit;
         }
+        static unsafe void RestoreInputNow(EntityManager em) { inputOffByMod = false; var w = Ptr(em, qInput, tiInput, true); if (w != null) *w = 1; }
         static unsafe void RestoreInput(EntityManager em)
         {
             restorePending = false;
@@ -288,6 +312,7 @@ namespace CrapMechanics
         static bool Click() { try { var m = Mouse.current; return m != null && m.leftButton.wasPressedThisFrame; } catch (Exception) { return false; } }
         public static Key GarageKey = Key.K;
         static bool RightClick() { try { var m = Mouse.current; return m != null && m.rightButton.wasPressedThisFrame; } catch (Exception) { return false; } }
+        static bool RightHeld() { try { var m = Mouse.current; return m != null && m.rightButton.isPressed; } catch (Exception) { return false; } }
         static bool MouseHeld() { try { var m = Mouse.current; return m != null && m.leftButton.isPressed; } catch (Exception) { return false; } }
         static float Wheel() { try { var m = Mouse.current; return m == null ? 0f : m.scroll.ReadValue().y; } catch (Exception) { return 0f; } }
 
@@ -399,7 +424,7 @@ namespace CrapMechanics
                 case BlockSettings.K.Toggle: v = dir > 0 ? 1f : 0f; break;
                 case BlockSettings.K.Choice: v = Math.Max(0, Math.Min((en.options?.Length ?? 1) - 1, (int)Math.Round(v) + dir)); break;
                 case BlockSettings.K.Number: { float st = en.step > 0f ? en.step : (en.max - en.min) / 20f; if (st >= 1f && ct) m = 1f; v = Math.Max(en.min, Math.Min(en.max, v + dir * st * m)); break; }
-                case BlockSettings.K.Typed: v = (float)Math.Round(v + dir * m, 4); break;
+                case BlockSettings.K.Typed: v = (float)Math.Round(v + dir * m * (en.step > 0f ? en.step : 1f), 4); break;
                 default: v = Math.Max(0f, Math.Min(1f, v + dir * (en.steps > 0 ? Math.Max(1f, m) / en.steps : 0.05f * m))); break;
             }
             if (v == en.value && en.kind != BlockSettings.K.Toggle) return;
@@ -555,7 +580,7 @@ namespace CrapMechanics
             bgs[key] = (t, s); return s;
         }
         static void Box(Rect r, Color32 c, int rad = 6) { if (r.width > 0f && r.height > 0f) GUI.Box(r, "", Bg(c, rad)); }
-        static GUIStyle TextStyle(float size, Color c, TextAnchor a, bool bold, bool wrap = false)
+        internal static GUIStyle TextStyle(float size, Color c, TextAnchor a, bool bold, bool wrap = false)
         {
             var s = new GUIStyle(); s.fontSize = Math.Max(8, (int)size); var n = s.normal; n.textColor = c; s.normal = n; s.alignment = a; s.wordWrap = wrap; s.clipping = TextClipping.Clip; s.richText = true;
             if (bold) s.fontStyle = FontStyle.Bold; return s;

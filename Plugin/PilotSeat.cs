@@ -30,6 +30,7 @@ namespace CrapMechanics
         public readonly float[] outs = { float.NaN, float.NaN, float.NaN, float.NaN }; public float tOut;
         public int hY = int.MinValue, hP = int.MinValue, hS = int.MinValue;
         public bool logged, inPart, clickLogged;
+        public int modeB1, modeB2; public bool b1Was, b2Was, b1On, b2On;   // 0.43.0: a button as a switch (Wrench: 0 = hold, 1 = switch)
         public bool angY, angP, axesOk; public int modeY, modeP; public float tMode = 9f;   // 0.42.6: angle / speed per axis (Wrench: 0 = the switch, 1 = angle, 2 = speed)
     }
 
@@ -101,6 +102,14 @@ namespace CrapMechanics
             Ecs.WritePort(em, ps[i], v); last[i] = v;
         }
 
+        /// <summary>0.43.0: a button's output. Hold = what the button is doing; switch = each press turns it on or off and it stays.</summary>
+        static bool PilotButton(int mode, bool pressed, ref bool was, ref bool on)
+        {
+            if (mode != 1) { was = pressed; on = false; return pressed; }
+            if (pressed && !was) on = !on;
+            was = pressed; return on;
+        }
+
         // ---- every frame (JointSystem.Step, after the turret seats)
         static void PilotStep(EntityManager em, float dt)
         {
@@ -125,7 +134,7 @@ namespace CrapMechanics
                     }
                     PilotKnobs(em, p);
                     bool inPart = Ecs.IsPart(em, Ecs.Parent(em, p.block));
-                    if (!inPart) { if (p.inPart) { p.yaw = p.pitch = p.vYaw = p.vPitch = 0f; p.rawY = p.rawP = 0f; p.remoteWas = false; } p.inPart = false; continue; }   // garage: knobs only
+                    if (!inPart) { if (p.inPart) { p.yaw = p.pitch = p.vYaw = p.vPitch = 0f; p.rawY = p.rawP = 0f; p.remoteWas = false; p.b1On = p.b2On = p.b1Was = p.b2Was = false; } p.inPart = false; continue; }   // garage: knobs only
                     p.inPart = true;
                     bool isSeated = IsTheBlock(em, chair, p.block);
                     if (isSeated) seated = p;
@@ -155,10 +164,20 @@ namespace CrapMechanics
                     p.midWas = mid;
                     float oy, op;
                     // 0.42.6 (2Cent: "separate switches for speed or angle for each axis on the seat that reads mouse input")
-                    float k = PilotSmoothing <= 0f ? 1f : 1f - (float)Math.Exp(-dt / PilotSmoothing), idt = dt > 1e-4f ? 1f / dt : 0f;
+                    // 0.43.0 (2Cent: "the pilot seat stops outputting signals during time acceleration"): the speed of the mouse is the
+                    // speed of the player's hand, in real seconds. dt is the game's time (Time.deltaTime follows the game's simulation
+                    // speed), so in fast forward the same hand movement was read as several times slower and fell under the dead band.
+                    float rdt = dt > 1e-6f ? Math.Min(0.1f, UnityEngine.Time.unscaledDeltaTime) : 0f;   // (paused: nothing)
+                    if (isSeated && dt > 1e-6f && rdt > 1e-6f)
+                    {
+                        float sp = dt / rdt; bool fast = sp > 1.5f;
+                        if (fast != pilotFast) { pilotFast = fast; ModLog.Info("pilot seat " + p.block.Index + ": the game runs " + sp.ToString("0.0") + " times real time (" + (fast ? "fast forward: the mouse speed is still measured in real seconds" : "back to normal") + "); cursor " + (aiming ? "locked, the mouse drives the outputs" : "NOT locked or the cursor is shown: the mouse does not drive the outputs")); }
+                    }
+                    float k = PilotSmoothing <= 0f ? 1f : 1f - (float)Math.Exp(-rdt / PilotSmoothing), idt = rdt > 1e-4f ? 1f / rdt : 0f;
                     oy = PilotAxis(p.angY, dy, k, idt, p.rangeY, ref p.yaw, ref p.vYaw);
                     op = PilotAxis(p.angP, dp, k, idt, p.rangeP, ref p.pitch, ref p.vPitch);
-                    bool b1 = ActValue(em, p.b1) >= 0.5f || (PilotMouseButtons && l), b2 = ActValue(em, p.b2) >= 0.5f || (PilotMouseButtons && r);
+                    bool b1 = PilotButton(p.modeB1, ActValue(em, p.b1) >= 0.5f || (PilotMouseButtons && l), ref p.b1Was, ref p.b1On);
+                    bool b2 = PilotButton(p.modeB2, ActValue(em, p.b2) >= 0.5f || (PilotMouseButtons && r), ref p.b2Was, ref p.b2On);
                     if ((l || r) && !p.clickLogged) { p.clickLogged = true; ModLog.Info("pilot seat " + p.block.Index + ": first mouse click (" + (l ? "left" : "right") + ") — button " + (l ? "1" : "2") + (PilotMouseButtons ? " pressed" : " NOT pressed: [Pilot Seat] mouse_buttons is off")); }
                     p.tOut += dt; bool force = p.tOut >= 0.5f; if (force) p.tOut = 0f;
                     var ps = Ecs.Ports(em, p.block);
@@ -194,7 +213,7 @@ namespace CrapMechanics
         /// <summary>0.32.3 (Andre: "the pilot seat's cursor doesn't seem to go away"): the player sits on a chair that is not an active pilot
         /// seat — says once per chair what it is: one of ours still in the garage (the mouse drives the outputs only in flight), one of ours the
         /// mod does not follow (a bug), or the block the chair belongs to.</summary>
-        static long chairLogged = -1; static float pilotSatAt = -9f; static int pilotRelocks;
+        static long chairLogged = -1; static float pilotSatAt = -9f; static int pilotRelocks; static bool pilotFast;
         static unsafe void ChairDiag(EntityManager em, Entity chair)
         {
             if (Ecs.IsNull(chair) || !Ecs.Alive(em, chair)) { chairLogged = -1; return; }
@@ -229,7 +248,8 @@ namespace CrapMechanics
             // 0.42.6: the Wrench's choice per axis; not chosen = the switch, which rules both as always
             p.tMode += UnityEngine.Time.deltaTime;
             if (p.tMode >= 0.25f)
-            { p.tMode = 0f; p.modeY = (int)Math.Round(Knobs.StoredOr(em, p.block, "yawmode", 0f)); p.modeP = (int)Math.Round(Knobs.StoredOr(em, p.block, "pitchmode", 0f)); }
+            { p.tMode = 0f; p.modeY = (int)Math.Round(Knobs.StoredOr(em, p.block, "yawmode", 0f)); p.modeP = (int)Math.Round(Knobs.StoredOr(em, p.block, "pitchmode", 0f));
+              p.modeB1 = (int)Math.Round(Knobs.StoredOr(em, p.block, "btn1mode", 0f)); p.modeB2 = (int)Math.Round(Knobs.StoredOr(em, p.block, "btn2mode", 0f)); }
             bool ay = p.modeY == 0 ? p.angle : p.modeY == 1, ap = p.modeP == 0 ? p.angle : p.modeP == 1;
             if (!p.axesOk || ay != p.angY) { p.angY = ay; p.yaw = p.vYaw = 0f; }
             if (!p.axesOk || ap != p.angP) { p.angP = ap; p.pitch = p.vPitch = 0f; }

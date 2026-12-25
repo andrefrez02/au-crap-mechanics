@@ -159,12 +159,17 @@ def asset(name, mesh):
     vs, idx = bytearray(), bytearray()
     pts = []
     n = 0
+    sm = getattr(mesh, "smooth", None)   # 0.43.0b: a mesh with .smooth = a point has round normals from that point (the balls) instead of one per triangle
     for a, b, c, color in mesh.tris:
         nrm = np.cross(b - a, c - a); L = np.linalg.norm(nrm)
         if L < 1e-12: continue
         nrm = nrm / L
         for p in (a, b, c):
-            vs += struct.pack("<6f4B", p[0], p[1], p[2], nrm[0], nrm[1], nrm[2], *color); pts.append(p)
+            nv = nrm
+            if sm is not None:
+                q = p - sm; Lq = np.linalg.norm(q)
+                if Lq > 1e-9: nv = q / Lq
+            vs += struct.pack("<6f4B", p[0], p[1], p[2], nv[0], nv[1], nv[2], *color); pts.append(p)
         idx += struct.pack("<3H", n, n + 1, n + 2) if n + 2 < 65536 else b""
         n += 3
     assert n < 65536, name
@@ -360,6 +365,7 @@ HULL_BLOCKS = ["SC_WheelRail", "SC_Bearing", "SC_GyroBearing", "SC_MotorSmall", 
                "SC_Differential", "SC_ShaftReverser", "SC_Piston", "SC_MiniPiston", "SC_MiniBearing", "SC_MiniGyroBearing", "SC_SlipRing", "SC_MiniSlipRing", "SC_PistonEnd", "SC_MiniPistonEnd",   # 0.20.0; 0.22.0/0.22.4: rings and tips
                "SC_Pedal", "SC_SteeringWheel", "SC_SingleCellBattery",   # 0.19.3
                "SC_BearingRing",
+               "SC_BallRingTiny", "SC_BallRingSmall", "SC_BallRingMedium", "SC_BallRingLarge", "SC_BallHoleTiny", "SC_BallHoleSmall", "SC_BallHoleMedium", "SC_BallHoleLarge",   # 0.43.0: a ring of prisms each (models_v2.HULL_OVERRIDE)
                "SC_RubberRamp1x1", "SC_RubberRamp1x2", "SC_RubberRamp1x4", "SC_RubberRamp8x8x4", "SC_RubberRamp4x8x4", "SC_RubberRamp4x4x4"]   # 0.37.0: the ramps (one hull = the wedge)   # 0.31.36: Bearing with Slip Ring (base, track, short disc and the still core inside the ring plate; the plate turns: no hull)
 # 0.31.36: extras that are PAINTABLE renderers (gen_prefabs paint_extras) and should look it in the inventory picture: drawn in the
 # paintable's light tone instead of the body's. Only the blocks listed here; every other icon is drawn exactly as before.

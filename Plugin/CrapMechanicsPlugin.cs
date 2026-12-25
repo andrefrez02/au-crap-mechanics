@@ -38,6 +38,9 @@ namespace CrapMechanics
         public static ConfigEntry<bool> ThrustMovingCfg, MassmeterWholeCfg;   // 0.31.41
         public static ConfigEntry<bool> PilotMouseButtonsCfg; public static ConfigEntry<float> PilotSmoothingCfg, GyroPowerCfg, WheelTorqueCfg, WheelCapacityCfg, WheelPowerCfg;   // 0.32.0
         public static ConfigEntry<float> SuspDampingCfg, StabTorqueCfg, StabPowerCfg, StabResponseCfg, StabTargetCfg, StabTurnCfg;   // 0.33.1
+        public static ConfigEntry<float> GravPowerCfg, GravMaxPowerCfg;   // 0.43.0
+        public static ConfigEntry<bool> BallPushCfg, BallHoldCfg, BallSmoothCfg, BallPairsCfg, ClientFollowCfg; public static ConfigEntry<float> BallHoldMaxKgCfg, BallThrowCfg, BallReachCfg;   // 0.43.0
+        public static ConfigEntry<bool> CuePullCfg; public static ConfigEntry<float> CueSpeedCfg, PutterSpeedCfg, CueChargeCfg, ToolReachCfg, RackRadiusCfg; public static ConfigEntry<int> RackFormationCfg;   // 0.43.0 (GameTools.cs)
         public static ConfigEntry<bool> SuspFreeTipCfg;   // 0.33.3
         public static ConfigEntry<bool> ContactScalingCfg;   // 0.31.26 (U1)
         public static ConfigEntry<bool> ZeroDivideCfg;   // 0.31.38
@@ -208,6 +211,23 @@ namespace CrapMechanics
             StabTorqueCfg = C.Bind("Stabilizer", "torque", 150000f, "Most torque (N·m) the Stabilizer puts on the part it is glued to, at full field (the gravity of the planet's surface). 150000 holds a 7 t mech leaning up to about 50 degrees. It pulls against the planet's field, so it grows and shrinks with the local gravity and does nothing in deep space. Raise it to make it as strong as you like");   // 0.33.1
             StabTargetCfg = C.Bind("Stabilizer", "target_angle", 45f, new ConfigDescription("Degrees of lean a Stabilizer holds with its PITCH / ROLL target input at +1 or -1 (0.37.1). Nothing connected to them = level.", new AcceptableValueRange<float>(1f, 85f)));
             StabTurnCfg = C.Bind("Stabilizer", "turn_speed", 45f, new ConfigDescription("Degrees per second a Stabilizer with HOLD HEADING on turns its held heading with the HEADING input at +1 or -1 (0.37.1).", new AcceptableValueRange<float>(1f, 360f)));
+            GravPowerCfg = C.Bind("Gravity Generator", "power_per_m3", 0.25f, new ConfigDescription("Power (P/s) a Gravity Generator asks for each cubic metre of its area at 9.81 m/s2 of gravity (twice the gravity = twice the power). 0 = it works without power", new AcceptableValueRange<float>(0f, 20f)));   // 0.43.0
+            GravMaxPowerCfg = C.Bind("Gravity Generator", "max_power", 150f, new ConfigDescription("The most power (P/s) a Gravity Generator ever asks for, whatever its size and gravity: above it the area and the gravity keep growing for free. 150 keeps one power cable from burning out", new AcceptableValueRange<float>(1f, 100000f)));
+            BallPushCfg = C.Bind("Balls", "player_pushes", true, "A loose ball that touches a standing player takes the speed they close in with, by the weights of the two (the player counts as 100 kg): you can walk into a ball and roll it, and a light ball bounces off you instead of shoving you. Off = the game's own way (the ball shoves the player, the player cannot move it)");   // 0.43.0
+            BallHoldCfg = C.Bind("Balls", "pick_up", true, "Aim at a loose ball and press the game's action key to pick it up; the same key lets it go, the left mouse button throws it. Host / solo only");
+            BallHoldMaxKgCfg = C.Bind("Balls", "pick_up_max_kg", 60f, new ConfigDescription("Heaviest ball a player can pick up, in kg", new AcceptableValueRange<float>(1f, 5000f)));
+            BallThrowCfg = C.Bind("Balls", "throw_speed", 6f, new ConfigDescription("Speed of a thrown ball of up to 10 kg, in m/s (a heavier one leaves slower). The throw goes along the aim, lifted into an arc", new AcceptableValueRange<float>(1f, 40f)));
+            BallReachCfg = C.Bind("Balls", "reach", 2.8f, new ConfigDescription("How far a ball can be picked up from, in metres", new AcceptableValueRange<float>(1f, 6f)));
+            BallSmoothCfg = C.Bind("Balls", "smooth_seams", true, "A ball that rolls level over the seam between two blocks is not kicked up and slowed down by it (the physics treats the next block's edge as a bump, and at speed throws the ball in the air). A real slope or step still works. Off = the physics' own way");
+            ClientFollowCfg = C.Bind("Multiplayer", "client_follow", true, "The host tells the clients, 20 times a second, where the parts the mod holds are (the loose balls, the parts behind a piston or a bearing) and a client puts them there; on a client the balls collide with nothing and the parts joined by the mod's joints do not collide with each other. Set on both machines. Off = the client's own physics moves those parts between the game's samples (they fall: it does not know the mod's joints)");
+            BallPairsCfg = C.Bind("Balls", "ball_hits", true, "Two balls that meet are settled by the mod, pair by pair, before the physics step: a hit runs through a pack of touching balls like through a row of marbles, and no ball is lifted off the floor by another. Off = the physics settles them (a ball that runs into a pack bounces back hard)");
+            CuePullCfg = C.Bind("Entertainment", "cue_pull_mouse", false, "How the Pool Cue and the Putter shoot. Off: hold the left mouse button while the power goes up and down, release to shoot. On: hold the button and pull the mouse back - the further, the stronger - and release to shoot (the view is locked while the button is held)");
+            CueSpeedCfg = C.Bind("Entertainment", "cue_speed", 12f, new ConfigDescription("Speed a Pool Cue gives a ball of up to 0.5 kg at full power, in m/s (a heavier ball leaves slower)", new AcceptableValueRange<float>(0.5f, 40f)));
+            PutterSpeedCfg = C.Bind("Entertainment", "putter_speed", 5f, new ConfigDescription("Speed a Putter gives a ball of up to 2 kg at full power, in m/s (a heavier ball leaves slower)", new AcceptableValueRange<float>(0.5f, 40f)));
+            CueChargeCfg = C.Bind("Entertainment", "cue_charge_time", 1.2f, new ConfigDescription("Seconds the power takes from zero to full while the button is held (then it comes back down, and so on)", new AcceptableValueRange<float>(0.3f, 5f)));
+            ToolReachCfg = C.Bind("Entertainment", "cue_reach", 3.2f, new ConfigDescription("How far a ball can be hit from with the Pool Cue or the Putter, in metres", new AcceptableValueRange<float>(1f, 8f)));
+            RackFormationCfg = C.Bind("Entertainment", "triangle_shape", 0, new ConfigDescription("What the Ball Triangle racks: 0 = triangle of 15, 1 = triangle of 10, 2 = triangle of 6, 3 = diamond of 9, 4 = a line. The right mouse button changes it with the triangle in the hand", new AcceptableValueRange<int>(0, 4)));
+            RackRadiusCfg = C.Bind("Entertainment", "triangle_radius", 4f, new ConfigDescription("How far from the point aimed at the Ball Triangle fetches balls, in metres", new AcceptableValueRange<float>(0.5f, 20f)));
             StabPowerCfg = C.Bind("Stabilizer", "power", 60f, "Power the Stabilizer asks for at full torque (P/s); it also asks 1/10 of it just to keep the field up. 0 = it works without power");   // 0.33.1
             StabResponseCfg = C.Bind("Stabilizer", "full_at", 4f, new ConfigDescription("Degrees of lean at which the Stabilizer is already using all its torque. Smaller = it fights the first degree harder (stiffer); larger = softer. The stiffness never goes past what the physics tick can take, so on a light part the full torque comes in later than this", new AcceptableValueRange<float>(0.5f, 45f)));   // 0.33.1f (was "response")
             WheelPowerCfg = C.Bind("Reaction Wheel", "power", 10f, "Power the Reaction Wheel asks for at full torque (P/s). 0 = it works without power");   // 0.32.0
@@ -392,6 +412,8 @@ namespace CrapMechanics
                 RubberSeal.Connect(regs);   // 0.31.28: the seal prefabs (their lips get a no-push copy once the game has built them)
                 BlockSettings.Connect(regs);   // 0.39.0: the Wrench's list of the mod's blocks
                 ChipCollision.Connect(regs);   // 0.40.0
+                BallCollision.Connect(regs);   // 0.43.0
+                JointSystem.ToolsConnect(regs);   // 0.43.0: the game tools in the hand
                 Wrench.ConnectHand(regs);   // 0.41.0: the 3D Wrench in the hand (a copy of the rack prefab's Wrench)
                 Hotbar.Connect(regs);   // 0.31.35: the Phone Dock's inventory icon = the phone's icon in the in-flight hotbar
                 global::ComponentsFramework.ComponentsFrameworkApi.RegisterLocalization();
@@ -473,6 +495,13 @@ namespace CrapMechanics
             if (MassmeterWholeCfg != null) Massmeter.WholeVehicle = V(MassmeterWholeCfg);   // 0.31.41
             if (PilotMouseButtonsCfg != null) { JointSystem.PilotMouseButtons = V(PilotMouseButtonsCfg); JointSystem.PilotSmoothing = Math.Max(0f, V(PilotSmoothingCfg)); }   // 0.32.0
             if (SuspFreeTipCfg != null) JointSystem.SuspFreeTip = SuspFreeTipCfg.Value;   // 0.33.3
+            if (GravPowerCfg != null) JointSystem.GravPower = Math.Max(0f, V(GravPowerCfg));   // 0.43.0
+            if (GravMaxPowerCfg != null) JointSystem.GravMaxPower = Math.Max(1f, V(GravMaxPowerCfg));
+            if (BallPushCfg != null) { JointSystem.BallPush = V(BallPushCfg); JointSystem.BallHold = V(BallHoldCfg); JointSystem.BallHoldMaxKg = V(BallHoldMaxKgCfg); JointSystem.BallThrowSpeed = V(BallThrowCfg); JointSystem.BallReach = V(BallReachCfg); }
+            if (BallSmoothCfg != null) JointSystem.BallSmooth = V(BallSmoothCfg);
+            if (BallPairsCfg != null) JointSystem.BallPairsOn = V(BallPairsCfg);
+            if (ClientFollowCfg != null) JointSystem.ClientFollow = V(ClientFollowCfg);
+            if (CuePullCfg != null) { JointSystem.CuePull = V(CuePullCfg); JointSystem.CueSpeed = V(CueSpeedCfg); JointSystem.PutterSpeed = V(PutterSpeedCfg); JointSystem.CueChargeTime = V(CueChargeCfg); JointSystem.ToolReach = V(ToolReachCfg); JointSystem.RackFormation = V(RackFormationCfg); JointSystem.RackRadius = V(RackRadiusCfg); }   // 0.43.0   // 0.43.0
             if (SuspDampingCfg != null) { JointSystem.SuspDamping = Math.Max(0f, V(SuspDampingCfg)); JointSystem.StabTorque = Math.Max(0f, V(StabTorqueCfg)); if (StabTargetCfg != null) { JointSystem.StabTargetAngle = V(StabTargetCfg); JointSystem.StabTurnSpeed = V(StabTurnCfg); } JointSystem.StabPower = Math.Max(0f, V(StabPowerCfg)); JointSystem.StabFullAt = Math.Max(0.5f, V(StabResponseCfg)); }   // 0.33.1
             if (GyroPowerCfg != null) { JointSystem.GyroPower = Math.Max(0f, V(GyroPowerCfg)); JointSystem.WheelTorque = Math.Max(0f, V(WheelTorqueCfg)); JointSystem.WheelCapacity = Math.Max(1f, V(WheelCapacityCfg)); JointSystem.WheelPower = Math.Max(0f, V(WheelPowerCfg)); }   // 0.32.0
             if (AutoSizeCfg != null)   // 0.35.0: sized by the mod only where the player left the default
@@ -544,7 +573,7 @@ namespace CrapMechanics
                 // 0.31.26 (U7): start of PhysicsSystemGroup — after every OrderFirst system of the FixedStep group (the game's gravity write
                 // included) and before the physics world is built: the launch gravity window is written here
                 else if (p == Ecs.PtrPhysicsSystem && Ecs.PtrPhysicsSystem != IntPtr.Zero) { if (!ReplayLink.InPlayback()) { Perf.Wait(JointSystem.CurrentEm, Perf.WPhysics); long t = TickProf.T0(); JointSystem.GravityInTick(JointSystem.CurrentEm); TickProf.Add(TickProf.Gravity, t); } }
-                else if (p == Ecs.PtrPresentation && Ecs.PtrPresentation != IntPtr.Zero) { if (JointSystem.SeatedTurret != null) JointSystem.TurretCameraLTW(true); Hotbar.PlaceHand(); Wrench.PlaceHand(); }   // remote control (delivery 2): the phone in the hand follows the camera
+                else if (p == Ecs.PtrPresentation && Ecs.PtrPresentation != IntPtr.Zero) { if (JointSystem.SeatedTurret != null) JointSystem.TurretCameraLTW(true); Hotbar.PlaceHand(); Wrench.PlaceHand(); JointSystem.ToolsPlaceHands(); }   // remote control (delivery 2): the phone in the hand follows the camera
                 else if ((p == Ecs.PtrTickPre || p == Ecs.PtrTickPost) && p != IntPtr.Zero)
                 {
                     // (0.19.6: the LRT copied its signal here too — 0.31.26, item 46: only in the TickPost postfix now, see below)
@@ -608,7 +637,7 @@ namespace CrapMechanics
                     if (__instance.Pointer == Ecs.PtrTickPost && !ReplayLink.InPlayback()) { long t = TickProf.T0(); RemoteComputer.AfterTick(JointSystem.CurrentEm); TickProf.Add(TickProf.Remote, t); }   // 0.31.35: timed
                     // 0.31.26 (item 3): the thrusters have filled their buffers (SCTick_Thruster_Forces, inside this group) and the game's
                     // ApplyForces has not run yet [recon/SpaceshipPartsApplyForces.cs:6-7]: a welded group takes its thrust as one part
-                    if (__instance.Pointer == Ecs.PtrTickPre && !ReplayLink.InPlayback()) { long t = TickProf.T0(); JointSystem.ThrustAsOne(JointSystem.CurrentEm); LiftFix.Step(JointSystem.CurrentEm); TickProf.Add(TickProf.Thrust, t); JointSystem.WheelsTick(JointSystem.CurrentEm); JointSystem.StabTick(JointSystem.CurrentEm); JointSystem.SuspTipTick(JointSystem.CurrentEm); }
+                    if (__instance.Pointer == Ecs.PtrTickPre && !ReplayLink.InPlayback()) { long t = TickProf.T0(); JointSystem.ThrustAsOne(JointSystem.CurrentEm); LiftFix.Step(JointSystem.CurrentEm); TickProf.Add(TickProf.Thrust, t); JointSystem.WheelsTick(JointSystem.CurrentEm); JointSystem.StabTick(JointSystem.CurrentEm); JointSystem.GravTick(JointSystem.CurrentEm); JointSystem.SuspTipTick(JointSystem.CurrentEm); }
                     if (__instance.Pointer == Ecs.PtrTickPre) { ChipTest.Tick(JointSystem.CurrentEm); Chip.Tick(JointSystem.CurrentEm); }   // 0.38.0: + the Circuit Chips' loose blocks
                       // 0.37.2 [Debug] chip_test: the loose blocks' inputs, before the logic ticks
                       // 0.32.0: reaction wheels, in the tick; 0.33.1: + stabilizers
@@ -784,7 +813,7 @@ namespace CrapMechanics
             }
             return menuOpen;
         }
-        void OnGUI() { try { JointSystem.DrawAdjust(); } catch (Exception ex) { if (errors++ < 5) ModLog.Error("OnGUI: " + ex); } try { ThrustBalance.Draw(); } catch (Exception ex) { if (errors++ < 5) ModLog.Error("OnGUI (thrust balance): " + ex); } try { Hotbar.Draw(); } catch (Exception ex) { if (errors++ < 5) ModLog.Error("OnGUI (hotbar): " + ex); } try { Phone.Draw(); } catch (Exception ex) { if (errors++ < 5) ModLog.Error("OnGUI (phone): " + ex); } try { Wrench.Draw(); } catch (Exception ex) { if (errors++ < 5) ModLog.Error("OnGUI (wrench): " + ex); } try { ShipShare.Draw(); } catch (Exception ex) { if (errors++ < 5) ModLog.Error("OnGUI (ship share): " + ex); } }
+        void OnGUI() { try { JointSystem.DrawAdjust(); } catch (Exception ex) { if (errors++ < 5) ModLog.Error("OnGUI: " + ex); } try { ThrustBalance.Draw(); } catch (Exception ex) { if (errors++ < 5) ModLog.Error("OnGUI (thrust balance): " + ex); } try { Hotbar.Draw(); } catch (Exception ex) { if (errors++ < 5) ModLog.Error("OnGUI (hotbar): " + ex); } try { Phone.Draw(); } catch (Exception ex) { if (errors++ < 5) ModLog.Error("OnGUI (phone): " + ex); } try { Wrench.Draw(); } catch (Exception ex) { if (errors++ < 5) ModLog.Error("OnGUI (wrench): " + ex); } try { ShipShare.Draw(); } catch (Exception ex) { if (errors++ < 5) ModLog.Error("OnGUI (ship share): " + ex); } try { JointSystem.BallGui(); } catch (Exception ex) { if (errors++ < 5) ModLog.Error("OnGUI (balls): " + ex); } }
         void LateUpdate() { try { if (JointSystem.SeatedTurret != null) JointSystem.TurretCameraLTW(false); } catch (Exception ex) { if (errors++ < 5) ModLog.Error("LateUpdate: " + ex); } }
         void OnApplicationQuit() { try { if (world != null && world.IsCreated) JointSystem.Clean(world.EntityManager); } catch (Exception) { } }
     }
